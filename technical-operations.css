@@ -39,3 +39,11 @@
 #techopsTestSlaRows tr[hidden]{display:none}
 #techopsTestSlaRows .techops-test-sla-category{display:block;color:#718596;font-size:10px;font-weight:500;margin-top:3px}
 @media(max-width:600px){.techops-sla-test-tools{grid-template-columns:1fr}.techops-sla-test-tools span{padding:0}}
+
+/* Test-wise SLA classification controls */
+.techops-test-sla-category{display:block;margin-top:5px;color:#64748b;font-size:11px;font-weight:600}
+#techopsTestSlaRows select[data-test-sla-category]{min-width:112px;padding:8px 10px;border:1px solid #d5e0eb;border-radius:9px;background:#fff;color:#17324d;font-weight:600}
+#techopsTestSlaRows td{vertical-align:middle}
+#techopsTestSlaRows tr[hidden]{display:none!important}
+.techops-sla-test-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.techops-sla-test-tools label{display:flex;align-items:center;gap:8px}
