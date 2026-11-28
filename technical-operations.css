@@ -29,3 +29,13 @@
 #techopsTestSlaRows input{width:82px;min-height:34px;border:1px solid #d7e2e9;border-radius:7px;padding:6px 8px;color:#203e55}
 #techopsTestSlaRows button{padding:6px 9px;border:1px solid #d7e2e9;border-radius:7px;background:#f7fafc;color:#34556b;font-size:11px;font-weight:700}
 #techopsTestSlaRows td:first-child{font-weight:650;min-width:220px}
+
+
+/* Search and category filters for the test-wise SLA editor */
+.techops-sla-test-tools{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(180px,.7fr) auto;gap:12px;align-items:end;margin:12px 0}
+.techops-sla-test-tools label{display:grid;gap:5px;color:#536c80;font-size:11px;font-weight:750}
+.techops-sla-test-tools input,.techops-sla-test-tools select{width:100%;min-height:38px;border:1px solid #d7e2e9;border-radius:8px;padding:8px 10px;background:#fff;color:#203e55}
+.techops-sla-test-tools span{font-size:11px;color:#718596;padding:0 0 10px;white-space:nowrap}
+#techopsTestSlaRows tr[hidden]{display:none}
+#techopsTestSlaRows .techops-test-sla-category{display:block;color:#718596;font-size:10px;font-weight:500;margin-top:3px}
+@media(max-width:600px){.techops-sla-test-tools{grid-template-columns:1fr}.techops-sla-test-tools span{padding:0}}
