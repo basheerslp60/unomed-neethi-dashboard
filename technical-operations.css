@@ -24,3 +24,8 @@
 
 /* Configurable SLA settings */
 .techops-sla-settings{border-color:#cbdde8!important}.techops-sla-tag{font-size:10px;font-weight:800;color:#176b68;background:#e8f6f3;border-radius:99px;padding:7px 10px;white-space:nowrap}.techops-sla-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.techops-sla-form>label{display:grid;gap:7px;color:#536c80;font-size:12px;font-weight:750}.techops-time-input{display:flex;align-items:center;gap:7px}.techops-time-input input{width:78px;min-height:38px;border:1px solid #d7e2e9;border-radius:8px;padding:7px 9px;color:#203e55}.techops-time-input small{color:#718596;font-size:11px}.techops-sla-wide{grid-column:1/-1}.techops-sla-form textarea{width:100%;border:1px solid #d7e2e9;border-radius:8px;padding:9px;color:#203e55}.techops-sla-form>label>small{color:#718596;font-weight:400}.techops-sla-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.techops-sla-actions button{background:#126b78;color:#fff;border:0;border-radius:8px;padding:10px 15px;font-weight:750}.techops-sla-actions span{font-size:12px;color:#247348}@media(max-width:600px){.techops-sla-form{grid-template-columns:1fr}.techops-sla-wide,.techops-sla-actions{grid-column:auto}}
+
+/* SLA test-wise configuration and critical attention */
+#techopsTestSlaRows input{width:82px;min-height:34px;border:1px solid #d7e2e9;border-radius:7px;padding:6px 8px;color:#203e55}
+#techopsTestSlaRows button{padding:6px 9px;border:1px solid #d7e2e9;border-radius:7px;background:#f7fafc;color:#34556b;font-size:11px;font-weight:700}
+#techopsTestSlaRows td:first-child{font-weight:650;min-width:220px}
