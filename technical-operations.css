@@ -58,3 +58,8 @@
 #techopsPendingDrilldown .techops-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #techopsPendingDrilldownClose{white-space:nowrap}
 @media(max-width:700px){#techopsPendingDrilldown .techops-panel-head{align-items:flex-start;flex-direction:column}}
+
+/* Pending sample drill-down export actions */
+.techops-drill-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.techops-drill-actions button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:700px){.techops-drill-actions{width:100%;justify-content:flex-start}}
