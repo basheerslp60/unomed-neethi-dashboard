@@ -50,3 +50,11 @@
 
 /* Safeer management report: ageing and test-wise SLA tables */
 .techops-management-report #techopsReportAgeingRows td,.techops-management-report #techopsReportTestRows td{white-space:nowrap}.techops-management-report #techopsReportTestRows td:first-child{white-space:normal;min-width:210px}.techops-management-report #techopsReportAgeingRows td:last-child{font-weight:800;color:#173a55}.techops-management-report .techops-panel{min-width:0}
+
+/* Safeer management report drill-down controls */
+.techops-drill-count{border:0;background:#eaf2fb;color:#17466b;border-radius:8px;padding:5px 11px;font:inherit;font-weight:700;cursor:pointer;min-width:34px}
+.techops-drill-count:hover:not(:disabled){background:#d7e8f8}
+.techops-drill-count:disabled{background:transparent;color:#8a9aaa;cursor:default}
+#techopsPendingDrilldown .techops-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#techopsPendingDrilldownClose{white-space:nowrap}
+@media(max-width:700px){#techopsPendingDrilldown .techops-panel-head{align-items:flex-start;flex-direction:column}}
