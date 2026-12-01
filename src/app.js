@@ -236,6 +236,8 @@ if (!ready) {
 } else {
   db = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   $('inventoryRefresh')?.addEventListener('click', loadInventoryModule);
+  $('inventoryOpeningRefresh')?.addEventListener('click', () => void loadInventoryOpeningStock());
+  $('inventoryOpeningRows')?.addEventListener('click', handleInventoryOpeningAction);
   $('inventorySubmitClosing')?.addEventListener('click', submitInventoryClosing);
   document.addEventListener('click',async e=>{const b=e.target.closest('[data-recon-review]');if(!b)return;const note=prompt('Management review note (optional):','')||'';const {error}=await db.rpc('inventory_review_closing_reconciliation',{p_id:b.dataset.reconId,p_action:b.dataset.reconReview,p_notes:note});if(error){inventorySetMessage(error.message);return;}await loadInventoryCosting();inventorySetMessage('Closing-stock reconciliation '+b.dataset.reconReview+'.',true);});
 $('inventorySubmitTestCounts')?.addEventListener('click', submitInventoryTestCounts);
@@ -922,6 +924,8 @@ $('techopsTatPanel')?.addEventListener('click',async e=>{const b=e.target.closes
 let inventoryItemsCache = [], inventoryAssignmentsCache = [], inventoryEntriesCache = [], inventoryRequestsCache = [], inventoryMovementsCache = [];
 let inventoryInvoiceCache = []; let inventoryInvoiceDraftLines = []; let inventoryInvoiceLineSeq = 1;
 let inventoryTestsCache = [], inventoryTestMappingsCache = [], inventoryDailyCountCache = null;
+let inventoryOpeningBatchesCache = [], inventoryOpeningLinesCache = [], inventoryCutoversCache = [];
+const INVENTORY_OPENING_BRANCHES = ['GH Payyanur','Kambil','Kotty','Madakkara','Padichal','Trikaripur'];
 let inventoryTestCountPage = 0, inventoryTestCountSearch = '';
 const inventoryTestCountDrafts = new Map();
 const INVENTORY_TEST_COUNT_PAGE_SIZE = 10;
@@ -1008,6 +1012,7 @@ db.from('inventory_purchase_invoices').select('id,branch_id,supplier_name,invoic
 ]);
 for(const [name,res] of [['items',itemsRes],['assignments',assignRes],['closing entries',entryRes],['purchase requests',requestRes],['movements',movementRes],['B2B tests',testsRes],['test mappings',mappingsRes],['purchase invoices',invoiceRes],['daily test counts',countRes]])if(res.error)throw new Error(`${name}: ${res.error.message}`);
 inventoryItemsCache=itemsRes.data||[];inventoryAssignmentsCache=assignRes.data||[];inventoryEntriesCache=entryRes.data||[];inventoryRequestsCache=requestRes.data||[];inventoryMovementsCache=movementRes.data||[];inventoryTestsCache=testsRes.data||[];inventoryTestMappingsCache=mappingsRes.data||[];inventoryInvoiceCache=invoiceRes.data||[];inventoryDailyCountCache=countRes.data||null;
+if(inventoryManager()) await loadInventoryOpeningStock();
 if(!inventoryManager()){inventoryAssignmentsCache=inventoryAssignmentsCache.filter(a=>String(a.branch_id)===String(profile.branch_id));inventoryEntriesCache=inventoryEntriesCache.filter(e=>String(e.branch_id)===String(profile.branch_id));inventoryRequestsCache=inventoryRequestsCache.filter(r=>String(r.branch_id)===String(profile.branch_id));inventoryInvoiceCache=inventoryInvoiceCache.filter(r=>String(r.branch_id)===String(profile.branch_id));inventoryMovementsCache=inventoryMovementsCache.filter(m=>String(m.branch_id)===String(profile.branch_id));}
 renderInventoryKpis();renderInventoryTestMappings();renderInventoryStaff();renderSupplierInvoiceLists();if(inventoryManager())renderInventoryManagement();if(inventoryManager()){ensureInventoryCostingPanel();void loadInventoryCosting();}
 const branchOpts=branches.map(b=>({id:b.id,branch_name:`${b.network} — ${b.branch_name}`}));inventoryFillSelect('inventoryAssignBranch',branchOpts,b=>b.branch_name,'Select branch');inventoryFillSelect('inventoryMovementBranch',branchOpts,b=>b.branch_name,'Select branch');inventoryFillSelect('inventoryBranchFilter',branchOpts,b=>b.branch_name,'All branches');inventoryFillSelect('inventoryAssignItem',inventoryItemsCache,i=>`${i.item_name} · ${i.category} · ${inventoryUnitLabel(i.unit)}`,'Select item');inventoryFillSelect('inventoryMapBranch',branchOpts,b=>b.branch_name,'Select branch');inventoryFillSelect('inventoryMapTest',inventoryTestsCache,t=>t.test_name,'Select B2B test');if($('inventoryMapReagentRows')&&!$('inventoryMapReagentRows').children.length)addInventoryMapReagentRow();inventoryFillSelect('inventoryMovementItem',inventoryItemsCache,i=>`${i.item_name} · ${inventoryUnitLabel(i.unit)}`,'Select item');
@@ -1018,6 +1023,83 @@ inventorySetMessage('Inventory data loaded successfully.',true);
 }catch(error){console.error('Inventory load error:',error);inventorySetMessage(`Could not load inventory: ${error.message||error}`);}}
 function resetInventoryItemForm(){inventoryEditingItemId=null;$('inventoryItemForm')?.reset();$('inventoryItemForm')?.classList.add('hidden');if($('inventoryItemConsumption'))$('inventoryItemConsumption').value='0';if($('inventoryItemSubmitButton'))$('inventoryItemSubmitButton').textContent='Add item';$('inventoryItemCancel')?.classList.add('hidden');if($('inventoryItemUnit'))$('inventoryItemUnit').disabled=false;}
 function handleInventoryItemAction(event){const button=event.target.closest('[data-inventory-item-action="edit"]');if(!button)return;const item=inventoryItemsCache.find(x=>String(x.id)===String(button.dataset.itemId));if(!item)return;inventoryEditingItemId=String(item.id);$('inventoryItemName').value=item.item_name||'';$('inventoryItemCategory').value=item.category||'reagent';$('inventoryItemUnit').value=item.unit||'ml';$('inventoryItemConsumption').value=Number(item.consumption_per_test||0);const hasAssignments=inventoryAssignmentsCache.some(a=>String(a.item_id)===String(item.id));$('inventoryItemUnit').disabled=hasAssignments;$('inventoryItemSubmitButton').textContent='Update item';$('inventoryItemCancel')?.classList.remove('hidden');$('inventoryItemForm')?.classList.remove('hidden');$('inventoryItemForm')?.scrollIntoView({behavior:'smooth',block:'center'});inventorySetMessage(hasAssignments?'Editing item. Base unit is locked because this item is already assigned to branches; change only if no stock history depends on it.':'Editing existing inventory item.');}
+async function loadInventoryOpeningStock(){
+  const host=$('inventoryOpeningRows'), message=$('inventoryOpeningMessage');
+  if(!host||!inventoryManager()) return;
+  if(message) message.textContent='Loading latest physical submissions and opening batches…';
+  try{
+    const [batchRes,lineRes,cutoverRes]=await Promise.all([
+      db.from('inventory_opening_stock_batches').select('*').order('created_at',{ascending:false}),
+      db.from('inventory_opening_stock_lines').select('*'),
+      db.from('inventory_branch_stock_cutovers').select('*')
+    ]);
+    for(const [label,res] of [['opening batches',batchRes],['opening lines',lineRes],['branch cutovers',cutoverRes]]) if(res.error) throw new Error(`${label}: ${res.error.message}`);
+    inventoryOpeningBatchesCache=batchRes.data||[];
+    inventoryOpeningLinesCache=lineRes.data||[];
+    inventoryCutoversCache=cutoverRes.data||[];
+    renderInventoryOpeningStock();
+    if(message) message.textContent='Latest physical submissions loaded. No stock is posted by this screen until a separate management approval step.';
+  }catch(error){
+    console.error('Opening stock load error:',error);
+    if(message) message.textContent=`Could not load opening-stock review: ${error.message||error}`;
+    if(host) host.innerHTML='<tr><td colspan="8">Opening-stock data could not be loaded. Check table access and refresh.</td></tr>';
+  }
+}
+function renderInventoryOpeningStock(){
+  const host=$('inventoryOpeningRows'),details=$('inventoryOpeningDetails'); if(!host)return;
+  const latestByBranch=new Map();
+  for(const entry of (inventoryEntriesCache||[])){
+    const branch=branches.find(b=>String(b.id)===String(entry.branch_id));
+    if(!branch||!INVENTORY_OPENING_BRANCHES.includes(branch.branch_name)) continue;
+    const current=latestByBranch.get(String(entry.branch_id));
+    const stamp=String(entry.submitted_at||entry.stock_date||'');
+    const oldStamp=String(current?.submitted_at||current?.stock_date||'');
+    if(!current||stamp>oldStamp) latestByBranch.set(String(entry.branch_id),entry);
+  }
+  const detailParts=[];
+  const rows=INVENTORY_OPENING_BRANCHES.map(branchName=>{
+    const branch=branches.find(b=>b.branch_name===branchName);
+    if(!branch) return `<tr><td>${esc(branchName)}</td><td colspan="7">Branch not found in active branch list.</td></tr>`;
+    const entry=latestByBranch.get(String(branch.id));
+    if(!entry) return `<tr><td><strong>${esc(branchName)}</strong></td><td colspan="7">No physical stock submission found in the loaded history.</td></tr>`;
+    const lines=entry.inventory_stock_entry_lines||[];
+    const zero=lines.filter(l=>Number(l.quantity)===0).length;
+    const deferred=lines.filter(l=>String(l.unit||'').toLowerCase()==='tests').length;
+    const activeAssignments=inventoryAssignmentsCache.filter(a=>String(a.branch_id)===String(branch.id)&&a.active!==false);
+    const submittedIds=new Set(lines.map(l=>String(l.assignment_id)));
+    const missing=activeAssignments.filter(a=>!submittedIds.has(String(a.id))).length;
+    const coverage=activeAssignments.length?`${activeAssignments.length-missing}/${activeAssignments.length}`:'No active assignments loaded';
+    const batch=inventoryOpeningBatchesCache.find(b=>String(b.source_stock_entry_id)===String(entry.id));
+    const cutover=inventoryCutoversCache.find(c=>String(c.branch_id)===String(branch.id));
+    const canPrepare=!batch&&!cutover&&activeAssignments.length>0&&missing===0&&lines.length===activeAssignments.length;
+    const status=batch?.status|| (cutover?'Cutover already recorded':'Not prepared');
+    const action=batch?'<span class="inventory-opening-muted">Prepared</span>':cutover?'<span class="inventory-opening-muted">Already cut over</span>':canPrepare?`<button type="button" data-opening-prepare="${esc(entry.id)}" data-opening-branch="${esc(branchName)}">Prepare batch</button>`:`<span class="inventory-opening-muted">Resolve coverage first</span>`;
+    const lineRows=lines.map(l=>{
+      const assignment=activeAssignments.find(a=>String(a.id)===String(l.assignment_id));
+      const item=assignment?.inventory_items||inventoryItemsCache.find(i=>String(i.id)===String(assignment?.item_id))||{};
+      const unit=String(l.unit||item.unit||'');
+      const state=Number(l.quantity)===0?'Zero quantity · verify':unit.toLowerCase()==='tests'?'Deferred · tests':'Physical quantity';
+      return `<tr><td>${esc(item.item_name||`Assignment ${l.assignment_id}`)}</td><td>${inventoryFmtQty(l.quantity)}</td><td>${esc(inventoryUnitLabel(unit))}</td><td>${esc(state)}</td></tr>`;
+    }).join('');
+    detailParts.push(`<details class="inventory-opening-branch-detail"><summary>${esc(branchName)} · ${lines.length} source lines · ${esc(status)}</summary><div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Inventory item</th><th>Physical qty</th><th>Unit</th><th>Preparation treatment</th></tr></thead><tbody>${lineRows||'<tr><td colspan="4">No source lines found.</td></tr>'}</tbody></table></div></details>`);
+    return `<tr><td><strong>${esc(branchName)}</strong></td><td>${esc(inventoryDate(entry.stock_date))}<small class="inventory-register-sub">Submitted ${esc(inventoryDate(entry.submitted_at))}</small></td><td>${lines.length}</td><td>${zero}</td><td>${deferred}</td><td>${esc(coverage)}${missing?`<small class="inventory-register-sub">${missing} missing</small>`:''}</td><td><span class="inventory-status-pill ${batch?'approved':cutover?'pending':'pending'}">${esc(status)}</span></td><td>${action}</td></tr>`;
+  });
+  host.innerHTML=rows.join('');
+  if(details) details.innerHTML=detailParts.join('');
+}
+async function handleInventoryOpeningAction(event){
+  const button=event.target.closest('[data-opening-prepare]'); if(!button)return;
+  if(!inventoryManager()){inventorySetMessage('Only Admin / Management can prepare opening stock.');return;}
+  const sourceId=button.dataset.openingPrepare,branchName=button.dataset.openingBranch;
+  if(!sourceId||!confirm(`Prepare a pending opening-stock batch for ${branchName}? This does not post stock movements.`))return;
+  button.disabled=true;
+  const {data,error}=await db.rpc('inventory_prepare_opening_stock',{p_source_stock_entry_id:sourceId});
+  button.disabled=false;
+  if(error){inventorySetMessage(`Could not prepare ${branchName}: ${error.message}`);return;}
+  await loadInventoryOpeningStock();
+  inventorySetMessage(`Opening-stock batch prepared for ${branchName}. Batch ID: ${data}. No stock movement has been posted.`,true);
+}
+
 async function saveInventoryItem(event){event.preventDefault();if(!inventoryManager())return;const payload={item_name:$('inventoryItemName').value.trim(),category:$('inventoryItemCategory').value,consumption_per_test:Number($('inventoryItemConsumption').value||0)};if(!payload.item_name){inventorySetMessage('Enter an inventory item name.');return;}if(!Number.isFinite(payload.consumption_per_test)||payload.consumption_per_test<0){inventorySetMessage('Enter a valid non-negative consumption per test.');return;}const wasEditing=Boolean(inventoryEditingItemId);let result;if(inventoryEditingItemId){const hasAssignments=inventoryAssignmentsCache.some(a=>String(a.item_id)===String(inventoryEditingItemId));if(!hasAssignments)payload.unit=$('inventoryItemUnit').value;result=await db.from('inventory_items').update(payload).eq('id',inventoryEditingItemId);}else{payload.unit=$('inventoryItemUnit').value;payload.active=true;payload.created_by=user.id;result=await db.from('inventory_items').insert(payload);}if(result.error){inventorySetMessage(result.error.message);return;}resetInventoryItemForm();await loadInventoryModule();inventorySetMessage(wasEditing?'Inventory item updated successfully.':'Inventory item added.',true);}
 async function saveInventoryAssignment(event){event.preventDefault();if(!inventoryManager())return;const payload={branch_id:Number($('inventoryAssignBranch').value),item_id:Number($('inventoryAssignItem').value),min_stock:Number($('inventoryMinStock').value),reorder_qty:Number($('inventoryReorderQty').value),reporting_frequency_days:Number($('inventoryFrequency').value),active:true};if(!payload.branch_id||!payload.item_id||payload.reporting_frequency_days<1){inventorySetMessage('Select a branch, item and valid reporting frequency.');return;}const {error}=await db.from('inventory_branch_assignments').upsert(payload,{onConflict:'branch_id,item_id'});if(error){inventorySetMessage(error.message);return;}await loadInventoryModule();inventorySetMessage('Branch inventory assignment saved.',true);}
 async function submitInventoryClosing(){const branchId=inventoryManager()?Number($('inventoryBranchFilter').value):Number(profile?.branch_id);if(!branchId){inventorySetMessage('Select the branch for this closing stock entry.');return;}const lines=[...document.querySelectorAll('[data-inventory-qty]')].map(input=>({assignment_id:Number(input.dataset.inventoryQty),quantity:input.value===''?null:Number(input.value)}));if(!lines.length||lines.some(x=>x.quantity===null||!Number.isFinite(x.quantity)||x.quantity<0)){inventorySetMessage('Enter a valid physical quantity for every assigned item. Use 0 for zero stock.');return;}const reconLines=lines.map(line=>{const assignment=inventoryAssignmentsCache.find(a=>String(a.id)===String(line.assignment_id));return {item_id:Number(assignment?.item_id),physical_qty:line.quantity};});if(reconLines.some(x=>!x.item_id)){inventorySetMessage('Could not resolve an assigned inventory item for reconciliation. Refresh and try again.');return;}const {error:reconError}=await db.rpc('inventory_submit_closing_reconciliation',{p_branch_id:branchId,p_stock_date:$('inventoryAsOfDate').value||today,p_lines:reconLines,p_explanation:$('inventoryClosingRemarks').value.trim()});if(reconError){inventorySetMessage('Reconciliation submission failed: '+reconError.message);return;}const {data,error}=await db.rpc('inventory_submit_closing_stock',{p_branch_id:branchId,p_stock_date:$('inventoryAsOfDate').value||today,p_remarks:$('inventoryClosingRemarks').value.trim(),p_lines:lines});if(error){inventorySetMessage('Reconciliation was recorded, but closing-stock history failed: '+error.message);return;}$('inventoryClosingRemarks').value='';await loadInventoryModule();inventorySetMessage('Physical closing stock submitted. System-versus-physical reconciliation is now pending Management review.',true);}
