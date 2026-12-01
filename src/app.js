@@ -929,6 +929,7 @@ let inventoryItemPage = 0;
 let inventoryAssignmentPage = 0;
 let inventoryMappingPage = 0;
 let inventoryMovementPage = 0;
+let inventoryCostingPage = 0;
 let inventoryEditingItemId = null;
 const inventoryManager = () => ['admin','management'].includes(String(profile?.role||'').toLowerCase());
 const inventoryUnitLabel = unit => ({ml:'ML',nos:'Nos',tests:'Tests'}[String(unit||'').toLowerCase()] || String(unit||''));
@@ -957,9 +958,25 @@ const movements=$('inventoryMovementRows');if(movements){const query=String($('i
 }
 function ensureInventoryCostingPanel(){
   const host=$('inventoryManagementPanel'); if(!host||$('inventoryCostingPanel')) return;
-  host.insertAdjacentHTML('beforeend', `<section id="inventoryCostingPanel" class="inventory-costing-panel"><div class="inventory-costing-head"><div><span class="inventory-costing-eyebrow">INVENTORY INTELLIGENCE</span><h3>Costing & Test-equivalent Stock</h3><p>Live values from approved purchase batches and the stock ledger.</p></div><button type="button" class="secondary" id="inventoryCostingRefresh">Refresh</button></div><div id="inventoryCostingMessage" class="inventory-costing-note">Loading costing data…</div><div id="inventoryCostingKpis" class="inventory-costing-kpis"></div><div class="inventory-costing-table-wrap"><table class="inventory-costing-table"><thead><tr><th>Branch</th><th>Reagent</th><th>Test</th><th>Available base stock</th><th>Test capacity</th><th>Avg. cost / base unit</th><th>Reagent cost / test</th></tr></thead><tbody id="inventoryCostingRows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div><h4>Pending physical reconciliation</h4><div id="inventoryReconRows" class="inventory-recon-list">Loading…</div></section>`);
+  host.insertAdjacentHTML('beforeend', `<section id="inventoryCostingPanel" class="inventory-costing-panel"><div class="inventory-costing-head"><div><span class="inventory-costing-eyebrow">INVENTORY INTELLIGENCE</span><h3>Costing & Test-equivalent Stock</h3><p>Live values from approved purchase batches and the stock ledger.</p></div><button type="button" class="secondary" id="inventoryCostingRefresh">Refresh</button></div><div id="inventoryCostingMessage" class="inventory-costing-note">Loading costing data…</div><div id="inventoryCostingKpis" class="inventory-costing-kpis"></div><div class="inventory-costing-toolbar"><input type="search" id="inventoryCostingSearch" placeholder="Search branch, reagent or test…" aria-label="Search costing stock rows"><label>Show <select id="inventoryCostingPageSize"><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select> entries</label></div><div class="inventory-costing-table-wrap"><table class="inventory-costing-table"><thead><tr><th>Branch</th><th>Reagent</th><th>Test</th><th>Available base stock</th><th>Test capacity</th><th>Avg. cost / base unit</th><th>Reagent cost / test</th></tr></thead><tbody id="inventoryCostingRows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div><div class="inventory-costing-pagination"><span id="inventoryCostingPageInfo">Showing 0 rows</span><div><button type="button" class="secondary" id="inventoryCostingPrev" disabled>Previous</button><button type="button" class="secondary" id="inventoryCostingNext" disabled>Next</button></div></div><h4>Pending physical reconciliation</h4><div id="inventoryReconRows" class="inventory-recon-list">Loading…</div></section>`);
   $('inventoryCostingRefresh')?.addEventListener('click',()=>void loadInventoryCosting());
+  $('inventoryCostingSearch')?.addEventListener('input',()=>{inventoryCostingPage=0;renderInventoryCostingRows();});
+  $('inventoryCostingPageSize')?.addEventListener('change',()=>{inventoryCostingPage=0;renderInventoryCostingRows();});
+  $('inventoryCostingPrev')?.addEventListener('click',()=>{inventoryCostingPage=Math.max(0,inventoryCostingPage-1);renderInventoryCostingRows();});
+  $('inventoryCostingNext')?.addEventListener('click',()=>{inventoryCostingPage++;renderInventoryCostingRows();});
 }
+
+function renderInventoryCostingRows(){
+  const all=window.inventoryCostingVisibleRows||[], query=String($('inventoryCostingSearch')?.value||'').trim().toLowerCase();
+  const filtered=all.filter(r=>[inventoryBranchName(r.branch_id),r.item_name,r.test_name].some(v=>String(v||'').toLowerCase().includes(query)));
+  const size=Number($('inventoryCostingPageSize')?.value||10), pages=Math.max(1,Math.ceil(filtered.length/size));
+  inventoryCostingPage=Math.min(inventoryCostingPage,pages-1); const start=inventoryCostingPage*size, shown=filtered.slice(start,start+size);
+  const host=$('inventoryCostingRows'); if(host)host.innerHTML=shown.map(r=>`<tr><td>${esc(inventoryBranchName(r.branch_id))}</td><td><strong>${esc(r.item_name)}</strong></td><td>${esc(r.test_name)}</td><td>${inventoryFmtQty(r.current_base_qty)} ${esc(inventoryUnitLabel(r.stock_unit))}</td><td><strong>${inventoryFmtQty(r.remaining_test_equivalent_units)}</strong></td><td>₹${Number(r.weighted_avg_cost_per_base_unit||0).toLocaleString('en-IN',{maximumFractionDigits:4})}</td><td><strong>₹${(Number(r.weighted_avg_cost_per_base_unit||0)*Number(r.quantity_per_test||0)).toLocaleString('en-IN',{maximumFractionDigits:4})}</strong></td></tr>`).join('')||'<tr><td colspan="7">No matching costing rows found.</td></tr>';
+  const info=$('inventoryCostingPageInfo'); if(info)info.textContent=filtered.length?`Showing ${start+1}–${Math.min(start+size,filtered.length)} of ${filtered.length} rows`:`Showing 0 of ${all.length} rows`;
+  if($('inventoryCostingPrev'))$('inventoryCostingPrev').disabled=inventoryCostingPage===0;
+  if($('inventoryCostingNext'))$('inventoryCostingNext').disabled=inventoryCostingPage>=pages-1;
+}
+
 async function loadInventoryCosting(){
   if(!db||!inventoryManager())return; ensureInventoryCostingPanel();
   const note=$('inventoryCostingMessage'); if(note)note.textContent='Refreshing stock valuation…';
@@ -973,7 +990,7 @@ async function loadInventoryCosting(){
   const branchFilter=$('inventoryBranchFilter')?.value||''; const visible=rows.filter(r=>!branchFilter||String(r.branch_id)===String(branchFilter));
   const uniqueItems=new Set(visible.map(r=>r.item_id)).size, baseQty=visible.reduce((a,r)=>a+Number(r.current_base_qty||0),0), testRows=visible.length;
   if($('inventoryCostingKpis'))$('inventoryCostingKpis').innerHTML=[['Mapped reagent/test rows',testRows],['Unique reagents',uniqueItems],['Total base stock',inventoryFmtQty(baseQty)],['Pending reconciliations',recons.length]].map(([l,v])=>`<div class="inventory-costing-kpi"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('');
-  if($('inventoryCostingRows'))$('inventoryCostingRows').innerHTML=visible.map(r=>`<tr><td>${esc(inventoryBranchName(r.branch_id))}</td><td><strong>${esc(r.item_name)}</strong></td><td>${esc(r.test_name)}</td><td>${inventoryFmtQty(r.current_base_qty)} ${esc(inventoryUnitLabel(r.stock_unit))}</td><td><strong>${inventoryFmtQty(r.remaining_test_equivalent_units)}</strong></td><td>₹${Number(r.weighted_avg_cost_per_base_unit||0).toLocaleString('en-IN',{maximumFractionDigits:4})}</td><td><strong>₹${(Number(r.weighted_avg_cost_per_base_unit||0)*Number(r.quantity_per_test||0)).toLocaleString('en-IN',{maximumFractionDigits:4})}</strong></td></tr>`).join('')||'<tr><td colspan="7">No active branch-specific reagent mappings found.</td></tr>';
+  window.inventoryCostingVisibleRows = visible; inventoryCostingPage=0; renderInventoryCostingRows();
   if($('inventoryReconRows'))$('inventoryReconRows').innerHTML=recons.map(r=>`<div class="inventory-recon-row"><div><strong>${esc(inventoryBranchName(r.branch_id))} · ${esc(r.inventory_items?.item_name||'Inventory item')}</strong><small>${esc(r.stock_date)} · System ${inventoryFmtQty(r.system_qty)} · Physical ${inventoryFmtQty(r.physical_qty)} · Variance ${inventoryFmtQty(r.variance_qty)}</small><small>${esc(r.explanation||'No explanation supplied')}</small></div><div class="inventory-recon-actions"><button type="button" data-recon-review="approved" data-recon-id="${r.id}">Approve</button><button type="button" class="secondary" data-recon-review="rejected" data-recon-id="${r.id}">Reject</button></div></div>`).join('')||'<p class="inventory-empty">No pending physical reconciliations.</p>';
   if(note)note.textContent=`Loaded ${visible.length} mapped reagent/test rows and ${costs.length} branch-item cost summaries. Cost per base unit is weighted average of approved supplier invoices.`;
 }
