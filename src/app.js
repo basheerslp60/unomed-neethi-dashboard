@@ -1073,7 +1073,7 @@ function renderInventoryOpeningStock(){
     const cutover=inventoryCutoversCache.find(c=>String(c.branch_id)===String(branch.id));
     const canPrepare=!batch&&!cutover&&activeAssignments.length>0&&missing===0&&lines.length===activeAssignments.length;
     const status=batch?.status|| (cutover?'Cutover already recorded':'Not prepared');
-    const action=batch?'<span class="inventory-opening-muted">Prepared</span>':cutover?'<span class="inventory-opening-muted">Already cut over</span>':canPrepare?`<button type="button" data-opening-prepare="${esc(entry.id)}" data-opening-branch="${esc(branchName)}">Prepare batch</button>`:`<span class="inventory-opening-muted">Resolve coverage first</span>`;
+    const action=batch?(batch.status==='pending'?`<button type="button" class="inventory-opening-approve" data-opening-approve="${esc(batch.id)}" data-opening-branch="${esc(branchName)}" data-opening-zero="${zero}" data-opening-tests="${deferred}" data-opening-lines="${lines.length}">Review &amp; approve</button>`:`<span class="inventory-opening-muted">${esc(batch.status)}</span>`):cutover?'<span class="inventory-opening-muted">Already cut over</span>':canPrepare?`<button type="button" data-opening-prepare="${esc(entry.id)}" data-opening-branch="${esc(branchName)}">Prepare batch</button>`:`<span class="inventory-opening-muted">Resolve coverage first</span>`;
     const lineRows=lines.map(l=>{
       const assignment=activeAssignments.find(a=>String(a.id)===String(l.assignment_id));
       const item=assignment?.inventory_items||inventoryItemsCache.find(i=>String(i.id)===String(assignment?.item_id))||{};
@@ -1088,6 +1088,24 @@ function renderInventoryOpeningStock(){
   if(details) details.innerHTML=detailParts.join('');
 }
 async function handleInventoryOpeningAction(event){
+  const approveButton=event.target.closest('[data-opening-approve]');
+  if(approveButton){
+    if(!inventoryManager()){inventorySetMessage('Only Admin / Management can approve opening stock.');return;}
+    const batchId=approveButton.dataset.openingApprove,branchName=approveButton.dataset.openingBranch;
+    const zero=Number(approveButton.dataset.openingZero||0),tests=Number(approveButton.dataset.openingTests||0),lines=Number(approveButton.dataset.openingLines||0);
+    const phrase=prompt(`FINAL MANAGEMENT REVIEW — ${branchName}\n\n${lines} physical lines\n${zero} zero-quantity lines (will be retained without movements)\n${tests} Tests lines (will remain deferred)\n\nType APPROVE ${branchName.toUpperCase()} to confirm you reviewed these quantities:`,'');
+    if(phrase!==`APPROVE ${branchName.toUpperCase()}`){inventorySetMessage('Approval cancelled. No stock was posted.');return;}
+    const notes=prompt('Enter management review notes (minimum 10 characters):','Physical opening stock verified against branch submission.');
+    if(!notes||notes.trim().length<10){inventorySetMessage('Approval cancelled. Management notes of at least 10 characters are required.');return;}
+    if(!confirm(`Approve opening stock for ${branchName}? This posts positive ml/nos quantities, retains zero lines without movements, and defers Tests quantities.`))return;
+    approveButton.disabled=true;
+    const {data,error}=await db.rpc('inventory_approve_opening_stock',{p_batch_id:batchId,p_notes:notes.trim()});
+    approveButton.disabled=false;
+    if(error){inventorySetMessage(`Could not approve ${branchName}: ${error.message}`);return;}
+    await loadInventoryOpeningStock();
+    inventorySetMessage(`Opening stock approved for ${branchName}. ${Number(data)||0} positive stock movements posted. Zero quantities retained and Tests quantities deferred.`,true);
+    return;
+  }
   const button=event.target.closest('[data-opening-prepare]'); if(!button)return;
   if(!inventoryManager()){inventorySetMessage('Only Admin / Management can prepare opening stock.');return;}
   const sourceId=button.dataset.openingPrepare,branchName=button.dataset.openingBranch;
