@@ -57,3 +57,13 @@
 .inventory-pagination>div{display:flex;gap:8px}
 .inventory-pagination button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.inventory-mapping-toolbar .inventory-list-search,.inventory-mapping-toolbar .inventory-list-page-size{flex:1 1 100%;max-width:none}.inventory-pagination{align-items:flex-start}.inventory-pagination>div{width:100%}.inventory-pagination button{flex:1}}
+
+/* Costing & test-equivalent stock table pagination */
+.inventory-costing-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 10px}
+.inventory-costing-toolbar input{flex:1 1 260px;max-width:420px;min-width:180px;padding:10px 12px;border:1px solid #d5e0ec;border-radius:10px;font:inherit;color:#102a43;background:#fff}
+.inventory-costing-toolbar label{display:flex;align-items:center;gap:7px;color:#526176;font-size:12px}
+.inventory-costing-toolbar select{padding:8px 10px;border:1px solid #d5e0ec;border-radius:8px;background:#fff;color:#102a43}
+.inventory-costing-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 2px;color:#64748b;font-size:12px}
+.inventory-costing-pagination>div{display:flex;gap:7px}
+.inventory-costing-pagination button{padding:7px 12px;font-size:12px}
+.inventory-costing-pagination button:disabled{opacity:.45;cursor:not-allowed}
