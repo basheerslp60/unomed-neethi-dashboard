@@ -95,3 +95,11 @@
 .inventory-cost-readiness{margin-top:24px;padding-top:20px;border-top:1px solid var(--inventory-border,#dbe5f0)}
 .inventory-cost-readiness .inventory-costing-table{min-width:1050px}
 .inventory-cost-readiness-status{display:inline-flex;padding:5px 9px;border-radius:999px;background:#eef5f7;color:#36566b;font-size:11px;font-weight:700;white-space:nowrap}
+
+
+/* Phase 4 inventory operations control centre */
+.inventory-control-centre{margin-top:22px;padding-top:20px;border-top:1px solid var(--border-color,#dbe4ef)}
+.inventory-control-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:16px;margin:18px 0}
+.inventory-control-grid h5,.inventory-control-centre>h5{font-size:14px;margin:10px 0;color:var(--text-primary,#12304a)}
+.inventory-control-centre .inventory-costing-table-wrap{max-height:360px;overflow:auto}
+@media(max-width:900px){.inventory-control-grid{grid-template-columns:1fr}}
