@@ -81,3 +81,12 @@
 
 /* Phase 3B stock ledger and low-stock intelligence */
 .inventory-stock-ledger-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:20px 0 8px;padding-top:15px;border-top:1px solid #e4ebf2}.inventory-stock-ledger-head h4{margin:0 0 4px}.inventory-stock-ledger-head p{margin:0;color:#64748b;font-size:12px;max-width:720px}.inventory-stock-ledger-actions{display:flex;gap:8px;flex-wrap:wrap}.inventory-stock-ledger-actions input,.inventory-stock-ledger-actions select{min-height:40px;padding:8px 11px;border:1px solid #d5e0ec;border-radius:9px;background:#fff;color:#102a43;font:inherit}.inventory-stock-ledger-actions input{min-width:230px}.inventory-stock-status{display:inline-flex;padding:5px 8px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;background:#e9f7f1;color:#087b57}.inventory-stock-status.zero,.inventory-stock-status.low{background:#fff0ed;color:#b42318}.inventory-stock-status.reorder{background:#fff6df;color:#946200}.inventory-stock-ledger-table{min-width:950px}.inventory-stock-ledger-table td{vertical-align:middle}@media(max-width:640px){.inventory-stock-ledger-actions{width:100%}.inventory-stock-ledger-actions input,.inventory-stock-ledger-actions select{width:100%;min-width:0}}
+
+/* Phase 3C: read-only inventory financial intelligence */
+.inventory-financial-intelligence{margin-top:24px;padding-top:20px;border-top:1px solid var(--inventory-border,#dbe5f0)}
+.inventory-financial-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.inventory-financial-head h4{margin:4px 0 6px;color:#102a43;font-size:1.08rem}
+.inventory-financial-head p{margin:0;color:#62758a;font-size:.9rem;line-height:1.5}
+.inventory-financial-intelligence .inventory-costing-table{min-width:900px}
+.inventory-financial-intelligence .inventory-costing-table td{vertical-align:middle}
+@media(max-width:720px){.inventory-financial-head{flex-direction:column}.inventory-financial-head button{width:100%}}
