@@ -75,3 +75,6 @@
 
 /* Phase 3A management approval controls */
 .inventory-opening-approve{background:#0b806f!important;color:#fff!important;border:1px solid #0b806f!important;border-radius:8px;padding:8px 11px;font-weight:750;white-space:nowrap}.inventory-opening-approve:hover{filter:brightness(.96)}.inventory-opening-approve:disabled{opacity:.55;cursor:wait}
+
+/* Phase 3B daily consumption audit */
+.inventory-audit-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px;padding-top:14px;border-top:1px solid #e4ebf2}.inventory-audit-head h4{margin:0 0 4px}.inventory-audit-head p{margin:0;color:#64748b;font-size:12px}.inventory-audit-table{min-width:850px}
