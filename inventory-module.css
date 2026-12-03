@@ -103,3 +103,13 @@
 .inventory-control-grid h5,.inventory-control-centre>h5{font-size:14px;margin:10px 0;color:var(--text-primary,#12304a)}
 .inventory-control-centre .inventory-costing-table-wrap{max-height:360px;overflow:auto}
 @media(max-width:900px){.inventory-control-grid{grid-template-columns:1fr}}
+
+/* Phase 4.1 — inventory exception review workbench */
+.inventory-exception-workbench{margin-top:20px;padding:18px;border:1px solid var(--border-color,#dbe4ef);border-radius:14px;background:var(--surface-card,#fff)}
+.inventory-exception-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inventory-exception-filters input,.inventory-exception-filters select{min-height:42px;border:1px solid var(--border-color,#dbe4ef);border-radius:10px;padding:8px 12px;background:var(--surface-card,#fff);color:var(--text-primary,#12304a)}
+.inventory-exception-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.inventory-exception-tabs button.active{background:var(--primary-color,#0b8878);color:#fff;border-color:var(--primary-color,#0b8878)}
+.inventory-exception-summary{font-weight:600;margin:8px 0 12px;color:var(--text-primary,#12304a)}
+.inventory-exception-detail .inventory-costing-table-wrap{max-height:440px;overflow:auto}
+@media(max-width:700px){.inventory-exception-workbench{padding:12px}.inventory-exception-filters{width:100%}.inventory-exception-filters input,.inventory-exception-filters select{width:100%}.inventory-exception-tabs button{flex:1}}
