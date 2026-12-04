@@ -1289,7 +1289,99 @@ async function handleInventoryOpeningAction(event){
   inventorySetMessage(`Opening-stock batch prepared for ${branchName}. Batch ID: ${data}. No stock movement has been posted.`,true);
 }
 
-async function saveInventoryItem(event){event.preventDefault();if(!inventoryManager())return;const payload={item_name:$('inventoryItemName').value.trim(),category:$('inventoryItemCategory').value,consumption_per_test:Number($('inventoryItemConsumption').value||0),purchase_unit:String($('inventoryItemPurchaseUnit')?.value||'').trim()||null,purchase_to_base_factor:Number($('inventoryItemPurchaseFactor')?.value||1)};if(!payload.item_name){inventorySetMessage('Enter an inventory item name.');return;}if(!Number.isFinite(payload.consumption_per_test)||payload.consumption_per_test<0){inventorySetMessage('Enter a valid non-negative consumption per test.');return;}if(!Number.isFinite(payload.purchase_to_base_factor)||payload.purchase_to_base_factor<=0){inventorySetMessage('Enter a valid positive base-unit conversion.');return;}const wasEditing=Boolean(inventoryEditingItemId);let result;if(inventoryEditingItemId){const item=inventoryItemsCache.find(x=>String(x.id)===String(inventoryEditingItemId));const oldUnit=String(item?.unit||'');const newUnit=String($('inventoryItemUnit').value||'');if(oldUnit&&newUnit&&oldUnit.toLowerCase()!==newUnit.toLowerCase()){const factorRaw=prompt(`Controlled base-unit conversion for ${item?.item_name||'this item'}\nCurrent unit: ${oldUnit}\nNew unit: ${newUnit}\n\nHow many ${newUnit} equal 1 ${oldUnit}?\nExample: if 1 current stock unit represents one 80 ml bottle, enter 80.`);if(factorRaw===null)return;const factor=Number(factorRaw);if(!Number.isFinite(factor)||factor<=0){inventorySetMessage('Enter a valid positive conversion factor. No changes were made.');return;}const confirmed=confirm(`Convert ${item?.item_name||'item'} from ${oldUnit} to ${newUnit}?\n\n1 ${oldUnit} = ${factor} ${newUnit}\nExisting stock, movements, cost batches and reagent mappings will be converted. Historical invoice values will remain unchanged.`);if(!confirmed)return;const {error:conversionError}=await db.rpc('inventory_convert_base_unit',{p_item_id:Number(inventoryEditingItemId),p_new_unit:newUnit,p_new_units_per_old_unit:factor,p_reason:`Base unit changed from ${oldUnit} to ${newUnit}`});if(conversionError){inventorySetMessage('Base-unit conversion failed: '+conversionError.message);return;}}payload.unit=newUnit;result=await db.from('inventory_items').update(payload).eq('id',inventoryEditingItemId);}else{payload.unit=$('inventoryItemUnit').value;payload.active=true;payload.created_by=user.id;result=await db.from('inventory_items').insert(payload);}if(result.error){inventorySetMessage(result.error.message);return;}resetInventoryItemForm();await loadInventoryModule();inventorySetMessage(wasEditing?'Inventory item updated successfully. Check branch-specific reagent mappings after any base-unit conversion.':'Inventory item added.',true);}
+async function saveInventoryItem(event){
+  event.preventDefault();
+  if(!inventoryManager())return;
+  const payload={
+    item_name:$('inventoryItemName').value.trim(),
+    category:$('inventoryItemCategory').value,
+    consumption_per_test:Number($('inventoryItemConsumption').value||0),
+    purchase_unit:String($('inventoryItemPurchaseUnit')?.value||'').trim()||null,
+    purchase_to_base_factor:Number($('inventoryItemPurchaseFactor')?.value||1)
+  };
+  if(!payload.item_name){inventorySetMessage('Enter an inventory item name.');return;}
+  if(!Number.isFinite(payload.consumption_per_test)||payload.consumption_per_test<0){inventorySetMessage('Enter a valid non-negative consumption per test.');return;}
+  if(!Number.isFinite(payload.purchase_to_base_factor)||payload.purchase_to_base_factor<=0){inventorySetMessage('Enter a valid positive base-unit conversion.');return;}
+
+  const wasEditing=Boolean(inventoryEditingItemId);
+  let mappingIdsToSync=[];
+  let previousMappingQty=null;
+  let previousMappingUnit=null;
+  let oldItemPayload=null;
+  let result;
+
+  if(inventoryEditingItemId){
+    const item=inventoryItemsCache.find(x=>String(x.id)===String(inventoryEditingItemId));
+    if(!item){inventorySetMessage('Could not find this inventory item. Refresh and try again.');return;}
+    const oldUnit=String(item.unit||'');
+    const newUnit=String($('inventoryItemUnit').value||'');
+    const oldConsumption=Number(item.consumption_per_test||0);
+    const consumptionChanged=Math.abs(oldConsumption-payload.consumption_per_test)>0.0000001;
+    const unitChanged=oldUnit.toLowerCase()!==newUnit.toLowerCase();
+
+    if(unitChanged){
+      const factorRaw=prompt(`Controlled base-unit conversion for ${item.item_name||'this item'}\nCurrent unit: ${oldUnit}\nNew unit: ${newUnit}\n\nHow many ${newUnit} equal 1 ${oldUnit}?\nExample: if 1 current stock unit represents one 80 ml bottle, enter 80.`);
+      if(factorRaw===null)return;
+      const factor=Number(factorRaw);
+      if(!Number.isFinite(factor)||factor<=0){inventorySetMessage('Enter a valid positive conversion factor. No changes were made.');return;}
+      const confirmed=confirm(`Convert ${item.item_name||'item'} from ${oldUnit} to ${newUnit}?\n\n1 ${oldUnit} = ${factor} ${newUnit}\nExisting stock, movements, cost batches and reagent mappings will be converted. Historical invoice values will remain unchanged.`);
+      if(!confirmed)return;
+      const {error:conversionError}=await db.rpc('inventory_convert_base_unit',{p_item_id:Number(inventoryEditingItemId),p_new_unit:newUnit,p_new_units_per_old_unit:factor,p_reason:`Base unit changed from ${oldUnit} to ${newUnit}`});
+      if(conversionError){inventorySetMessage('Base-unit conversion failed: '+conversionError.message);return;}
+    }
+
+    // If only the default consumption changed, offer to synchronise mappings
+    // that still use the old default. Custom per-test quantities are preserved.
+    if(consumptionChanged&&!unitChanged){
+      const {data:mappings,error:mappingReadError}=await db.from('inventory_test_item_mappings')
+        .select('id,quantity_per_test,unit,branch_id,test_id')
+        .eq('item_id',Number(inventoryEditingItemId))
+        .eq('active',true)
+        .eq('quantity_per_test',oldConsumption);
+      if(mappingReadError){inventorySetMessage('Could not check existing test mappings: '+mappingReadError.message+'. Item was not updated.');return;}
+      if((mappings||[]).length){
+        const branchCount=new Set(mappings.map(m=>String(m.branch_id??'global'))).size;
+        const shouldSync=confirm(
+          `Default consumption for ${item.item_name} is changing from ${oldConsumption} to ${payload.consumption_per_test} ${newUnit} per test.\n\n${mappings.length} active test mapping(s) across ${branchCount} branch/global scope(s) still use the old default.\n\nUpdate those matching mappings too?\n\nChoose OK to synchronise them. Custom mappings with a different quantity will be preserved. Choose Cancel to update only the Item Master.`
+        );
+        if(shouldSync){
+          mappingIdsToSync=mappings.map(m=>m.id);
+          previousMappingQty=oldConsumption;
+          previousMappingUnit=mappings[0]?.unit||newUnit;
+          const {error:mappingUpdateError}=await db.from('inventory_test_item_mappings')
+            .update({quantity_per_test:payload.consumption_per_test,unit:newUnit,updated_at:new Date().toISOString()})
+            .in('id',mappingIdsToSync);
+          if(mappingUpdateError){inventorySetMessage('Test mappings were not synchronised: '+mappingUpdateError.message+'. Item Master was not updated.');return;}
+        }
+      }
+    }
+
+    payload.unit=newUnit;
+    oldItemPayload={item_name:item.item_name,category:item.category,unit:item.unit,consumption_per_test:item.consumption_per_test,purchase_unit:item.purchase_unit||null,purchase_to_base_factor:Number(item.purchase_to_base_factor||1)};
+    result=await db.from('inventory_items').update(payload).eq('id',inventoryEditingItemId);
+    if(result.error&&mappingIdsToSync.length){
+      const {error:rollbackError}=await db.from('inventory_test_item_mappings')
+        .update({quantity_per_test:previousMappingQty,unit:previousMappingUnit,updated_at:new Date().toISOString()})
+        .in('id',mappingIdsToSync);
+      inventorySetMessage(rollbackError
+        ? `Item update failed: ${result.error.message}. WARNING: mapping rollback also failed: ${rollbackError.message}. Please inspect the affected mappings.`
+        : `Item update failed: ${result.error.message}. The mapping changes were rolled back.`);
+      return;
+    }
+  }else{
+    payload.unit=$('inventoryItemUnit').value;
+    payload.active=true;
+    payload.created_by=user.id;
+    result=await db.from('inventory_items').insert(payload);
+  }
+
+  if(result.error){inventorySetMessage(result.error.message);return;}
+  resetInventoryItemForm();
+  await loadInventoryModule();
+  const syncMessage=mappingIdsToSync.length?` ${mappingIdsToSync.length} active test mapping(s) synchronised; custom quantities were preserved.`:'';
+  const unitMessage=wasEditing&&oldItemPayload&&String(oldItemPayload.unit).toLowerCase()!==String(payload.unit).toLowerCase()?' Base-unit conversion completed; review branch-specific reagent mappings.':'';
+  inventorySetMessage(wasEditing?`Inventory item updated successfully.${syncMessage}${unitMessage}`:'Inventory item added.',true);
+}
 async function saveInventoryAssignment(event){event.preventDefault();if(!inventoryManager())return;const payload={branch_id:Number($('inventoryAssignBranch').value),item_id:Number($('inventoryAssignItem').value),min_stock:Number($('inventoryMinStock').value),reorder_qty:Number($('inventoryReorderQty').value),reporting_frequency_days:Number($('inventoryFrequency').value),active:true};if(!payload.branch_id||!payload.item_id||payload.reporting_frequency_days<1){inventorySetMessage('Select a branch, item and valid reporting frequency.');return;}const {error}=await db.from('inventory_branch_assignments').upsert(payload,{onConflict:'branch_id,item_id'});if(error){inventorySetMessage(error.message);return;}await loadInventoryModule();inventorySetMessage('Branch inventory assignment saved.',true);}
 async function submitInventoryClosing(){const branchId=inventoryManager()?Number($('inventoryBranchFilter').value):Number(profile?.branch_id);if(!branchId){inventorySetMessage('Select the branch for this closing stock entry.');return;}const lines=[...document.querySelectorAll('[data-inventory-qty]')].map(input=>({assignment_id:Number(input.dataset.inventoryQty),quantity:input.value===''?null:Number(input.value)}));if(!lines.length||lines.some(x=>x.quantity===null||!Number.isFinite(x.quantity)||x.quantity<0)){inventorySetMessage('Enter a valid physical quantity for every assigned item. Use 0 for zero stock.');return;}const reconLines=lines.map(line=>{const assignment=inventoryAssignmentsCache.find(a=>String(a.id)===String(line.assignment_id));return {item_id:Number(assignment?.item_id),physical_qty:line.quantity};});if(reconLines.some(x=>!x.item_id)){inventorySetMessage('Could not resolve an assigned inventory item for reconciliation. Refresh and try again.');return;}const {error:reconError}=await db.rpc('inventory_submit_closing_reconciliation',{p_branch_id:branchId,p_stock_date:$('inventoryAsOfDate').value||today,p_lines:reconLines,p_explanation:$('inventoryClosingRemarks').value.trim()});if(reconError){inventorySetMessage('Reconciliation submission failed: '+reconError.message);return;}const {data,error}=await db.rpc('inventory_submit_closing_stock',{p_branch_id:branchId,p_stock_date:$('inventoryAsOfDate').value||today,p_remarks:$('inventoryClosingRemarks').value.trim(),p_lines:lines});if(error){inventorySetMessage('Reconciliation was recorded, but closing-stock history failed: '+error.message);return;}$('inventoryClosingRemarks').value='';await loadInventoryModule();inventorySetMessage('Physical closing stock submitted. System-versus-physical reconciliation is now pending Management review.',true);}
 async function submitInventoryTestCounts(){
