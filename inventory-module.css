@@ -159,3 +159,17 @@
  .inventory-ledger-resultbar{align-items:flex-start}
  .inventory-ledger-pagination{gap:8px}
 }
+
+
+/* Version 84 — enhance the existing Inventory Management Control Centre */
+.inventory-control-subhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 9px}
+.inventory-control-subhead h5{margin:0}
+.inventory-control-caption{font-size:11px;color:#74839a}
+.inventory-control-priority{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.inventory-control-priority.critical{background:#fff0f0;color:#b42332;border:1px solid #ffd5d9}
+.inventory-control-priority.warning{background:#fff7e8;color:#9a5b00;border:1px solid #f5dfb5}
+.inventory-control-action{align-items:center;gap:10px}
+.inventory-control-action button{min-height:31px;padding:5px 10px;font-size:11px;white-space:nowrap}
+#inventoryControlStockRows td{vertical-align:middle}
+#inventoryControlStockRows tr:hover{background:#f7fbff}
+@media(max-width:900px){.inventory-control-subhead{align-items:flex-start;flex-direction:column;gap:3px}.inventory-control-action{align-items:flex-start;flex-direction:column}}
