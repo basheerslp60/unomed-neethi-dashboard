@@ -139,3 +139,23 @@
 .purchase-hub-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:30px;border:1px dashed #d8e4ef;border-radius:14px;color:#8293a8;font-size:12px}.purchase-hub-empty strong{color:#385674;font-size:14px}
 @media(max-width:1100px){.purchase-hub-list{grid-template-columns:1fr}}
 @media(max-width:640px){.purchase-hub-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.purchase-hub-filters{align-items:stretch;flex-direction:column}.purchase-hub-filters input,.purchase-hub-filters select{width:100%;box-sizing:border-box}.purchase-hub-card-main{padding:12px}.purchase-hub-facts{grid-template-columns:1.2fr .8fr}.purchase-hub-facts>div:last-child{grid-column:1/-1}.purchase-hub-file{flex-wrap:wrap}.purchase-hub-file-meta{min-width:calc(100% - 42px)}.purchase-hub-file-btn{flex:1}.purchase-hub-line-list>div{flex-direction:column;gap:2px}}
+
+
+/* Version 83 — compact, searchable and paginated branch stock ledger */
+.inventory-ledger-page-size{display:inline-flex;align-items:center;gap:7px;color:#64748b;font-size:12px;font-weight:700}
+.inventory-ledger-page-size select{min-height:38px;padding:6px 10px;border:1px solid #d5e0ec;border-radius:9px;background:#fff;color:#102a43}
+.inventory-ledger-resultbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0 10px;color:#64748b;font-size:12px}
+.inventory-ledger-resultbar button{padding:6px 11px;font-size:11px;min-height:32px}
+.inventory-ledger-pagination{padding:8px 2px 12px}
+.inventory-stock-ledger-table{min-width:850px}
+.inventory-stock-ledger-table th{position:sticky;top:0;z-index:1}
+.inventory-stock-ledger-table td,.inventory-stock-ledger-table th{padding:8px 10px}
+.inventory-stock-ledger-table tbody tr:hover{background:#f7fbff}
+.inventory-stock-ledger-actions{align-items:center}
+.inventory-stock-ledger-actions input{min-width:250px}
+@media(max-width:760px){
+ .inventory-stock-ledger-actions{width:100%}
+ .inventory-stock-ledger-actions input,.inventory-stock-ledger-actions select{flex:1;min-width:0;width:100%}
+ .inventory-ledger-resultbar{align-items:flex-start}
+ .inventory-ledger-pagination{gap:8px}
+}
