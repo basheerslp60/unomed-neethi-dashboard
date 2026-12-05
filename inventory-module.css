@@ -173,3 +173,25 @@
 #inventoryControlStockRows td{vertical-align:middle}
 #inventoryControlStockRows tr:hover{background:#f7fbff}
 @media(max-width:900px){.inventory-control-subhead{align-items:flex-start;flex-direction:column;gap:3px}.inventory-control-action{align-items:flex-start;flex-direction:column}}
+
+
+/* Version 85 — Exception Workbench and reconciliation queue */
+.inventory-exception-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px;color:#64748b;font-size:12px}
+.inventory-exception-pagination>div{display:flex;gap:7px}
+.inventory-exception-pagination button{min-height:32px;padding:5px 11px;font-size:11px}
+.inventory-exception-pagination select{margin-left:5px;min-height:31px;padding:4px 8px;border:1px solid #d6e1ee;border-radius:8px;background:#fff}
+.inventory-recon-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.inventory-recon-head h4{margin:0}
+.inventory-recon-head input{max-width:300px;min-height:38px}
+.inventory-recon-head select{min-height:38px;border:1px solid #d6e1ee;border-radius:9px;background:#fff;padding:6px 10px}
+.inventory-exception-detail .inventory-costing-table-wrap{max-height:560px;overflow:auto}
+.inventory-exception-detail .inventory-costing-table thead th{position:sticky;top:0;z-index:2}
+.inventory-exception-detail .inventory-costing-table td,.inventory-exception-detail .inventory-costing-table th{padding:8px 10px}
+.inventory-exception-summary{font-size:12px;font-weight:700;color:#52647a;padding:7px 0}
+#inventoryReconRows{gap:8px}
+#inventoryReconPagination{margin-top:6px}
+@media(max-width:760px){
+ .inventory-exception-pagination,.inventory-recon-head{align-items:stretch;flex-direction:column}
+ .inventory-recon-head input{max-width:none;width:100%}
+ .inventory-exception-pagination>div{justify-content:flex-end}
+}
