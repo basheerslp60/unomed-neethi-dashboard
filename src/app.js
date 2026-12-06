@@ -1285,7 +1285,7 @@ function renderInventoryReorderPlanner(){
     else if(Number(r.available||0)<=Number(r.min_stock||0)){suggested=Math.max(0,Number(r.min_stock||0)-Number(r.available||0));basis='Minimum-stock gap · no recent usage';}
     else basis='No recent consumption';
     const status=suggested>0?'order':(avg===0?'no-usage':(Number(r.min_stock||0)>0?'review':'no-usage'));
-    return {...r,used,avg,coverage_need,suggested,basis,status,estimated_cost:r.unit_cost!==null?suggested*Number(r.unit_cost):null};
+    return {...r,used,avg,coverage_need:coverageNeed,suggested,basis,status,estimated_cost:r.unit_cost!==null?suggested*Number(r.unit_cost):null};
   }).filter(r=>[inventoryBranchName(r.branch_id),r.item_name].some(v=>String(v||'').toLowerCase().includes(q)))
     .filter(r=>filter==='all'||(filter==='order'?r.status==='order':filter==='review'?r.status==='review':r.status==='no-usage'))
     .sort((a,b)=>b.suggested-a.suggested||a.available-b.available||inventoryBranchName(a.branch_id).localeCompare(inventoryBranchName(b.branch_id)));
