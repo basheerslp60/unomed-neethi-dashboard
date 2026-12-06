@@ -312,3 +312,20 @@
   .inventory-exception-filters input,.inventory-exception-filters select{width:100%;max-width:none;min-width:0;flex:1 1 auto}
   .inventory-exception-branch-heading{align-items:flex-start;flex-direction:column;gap:2px}
 }
+
+
+/* Version 88 — read-only reagent reorder planning inside existing costing panel */
+.inventory-reorder-planner{margin:20px 0;padding:16px;border:1px solid #dce6f1;border-radius:16px;background:linear-gradient(145deg,#fff,#f8fbff)}
+.inventory-reorder-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}
+.inventory-reorder-head h4{margin:4px 0;font-size:17px;color:#173653}
+.inventory-reorder-head p{margin:0;color:#71839a;font-size:12px;line-height:1.5}
+.inventory-reorder-controls{display:flex;gap:8px;flex-wrap:wrap}
+.inventory-reorder-controls label,.inventory-reorder-toolbar label{display:flex;align-items:center;gap:6px;color:#64748b;font-size:11px;font-weight:700;white-space:nowrap}
+.inventory-reorder-controls select,.inventory-reorder-toolbar select{min-height:36px;border:1px solid #d6e1ee;border-radius:9px;background:#fff;padding:5px 9px;color:#173653}
+.inventory-reorder-toolbar{display:flex;align-items:center;gap:9px;margin:12px 0}
+.inventory-reorder-toolbar input{flex:1;min-width:220px;min-height:38px}
+.inventory-reorder-table{min-width:1100px}
+.inventory-reorder-table th,.inventory-reorder-table td{padding:9px 10px}
+.inventory-reorder-table thead th{position:sticky;top:0;z-index:1;background:#f3f7fb}
+@media(max-width:900px){.inventory-reorder-head{flex-direction:column}.inventory-reorder-controls{width:100%}}
+@media(max-width:650px){.inventory-reorder-controls,.inventory-reorder-toolbar{align-items:stretch;flex-direction:column}.inventory-reorder-controls label{justify-content:space-between}.inventory-reorder-toolbar input{min-width:0;width:100%}}
