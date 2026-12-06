@@ -1174,45 +1174,92 @@ async function loadInventoryCostReadiness(){
 }
 
 async function loadInventoryCosting(){
-  if(!db||!inventoryManager())return; ensureInventoryCostingPanel();
-  const note=$('inventoryCostingMessage'); if(note)note.textContent='Refreshing stock valuation…';
-  const [stockRes,costRes,reconRes]=await Promise.all([
-    db.from('inventory_test_equivalent_stock').select('branch_id,item_id,test_id,item_name,test_name,stock_unit,quantity_per_test,current_base_qty,remaining_test_equivalent_units,weighted_avg_cost_per_base_unit').order('branch_id').order('item_name').limit(1500),
-    db.from('inventory_weighted_average_cost').select('branch_id,item_id,total_received_base_qty,total_landed_cost,weighted_avg_cost_per_base_unit,purchase_batch_count').limit(1000),
-    db.from('inventory_closing_reconciliations').select('id,branch_id,item_id,stock_date,system_qty,physical_qty,variance_qty,explanation,status,inventory_items(item_name)').eq('status','pending').order('created_at',{ascending:true}).limit(500)
-  ]);
-  if(stockRes.error||costRes.error||reconRes.error){
-    const message=(stockRes.error||costRes.error||reconRes.error).message;
-    if(note)note.textContent='Costing data unavailable: '+message;
-    if($('inventoryStockLedgerRows'))$('inventoryStockLedgerRows').innerHTML=`<tr><td colspan="8">Inventory data could not be loaded: ${esc(message)}</td></tr>`;
-    if($('inventoryReorderRows'))$('inventoryReorderRows').innerHTML=`<tr><td colspan="9">Reorder planning is waiting for inventory data: ${esc(message)}</td></tr>`;
-    if($('inventoryCostingRows'))$('inventoryCostingRows').innerHTML=`<tr><td colspan="8">Costing data unavailable: ${esc(message)}</td></tr>`;
+  if(!db||!inventoryManager()){
+    const message=!db?'Database connection is not ready.':'This section requires an Admin / Management role.';
+    ['inventoryStockLedgerRows','inventoryCostingRows','inventoryReorderRows'].forEach(id=>{const el=$(id);if(el)el.innerHTML=`<tr><td colspan="9">${esc(message)}</td></tr>`;});
     return;
   }
-  const rows=stockRes.data||[], costs=costRes.data||[], recons=reconRes.data||[]; window.inventoryPendingReconciliations=recons.length; inventoryReorderConsumptionRows=[];
-  const branchFilter=$('inventoryBranchFilter')?.value||''; const visible=rows.filter(r=>!branchFilter||String(r.branch_id)===String(branchFilter));
-  const pairMap=new Map();
-  for(const r of visible){const key=`${r.branch_id}:${r.item_id}`;if(!pairMap.has(key)){const a=inventoryAssignmentsCache.find(x=>String(x.branch_id)===String(r.branch_id)&&String(x.item_id)===String(r.item_id));const available=Number(r.current_base_qty||0),min=Number(a?.min_stock||0),reorder=Number(a?.reorder_qty||0),unitCost=r.weighted_avg_cost_per_base_unit==null?null:Number(r.weighted_avg_cost_per_base_unit);let status='healthy';if(available<=0)status='zero';else if(min>0&&available<min)status='low';pairMap.set(key,{branch_id:r.branch_id,item_id:r.item_id,item_name:r.item_name||`Item ${r.item_id}`,unit:r.stock_unit||a?.inventory_items?.unit||'',available,min_stock:min,reorder_qty:reorder,unit_cost:Number.isFinite(unitCost)&&unitCost>0?unitCost:null,stock_value:Number.isFinite(unitCost)&&unitCost>0?available*unitCost:null,status});}}
-  inventoryStockLedgerRows=[...pairMap.values()].sort((a,b)=>inventoryBranchName(a.branch_id).localeCompare(inventoryBranchName(b.branch_id))||a.item_name.localeCompare(b.item_name));renderInventoryStockLedger();renderInventoryReorderPlanner();renderInventoryFinancialIntelligence();renderInventoryControlCentre();
-  const uniqueItems=new Set(visible.map(r=>r.item_id)).size, baseQty=visible.reduce((a,r)=>a+Number(r.current_base_qty||0),0), testRows=visible.length;
-  if($('inventoryCostingKpis'))$('inventoryCostingKpis').innerHTML=[['Mapped reagent/test rows',testRows],['Unique reagents',uniqueItems],['Total base stock',inventoryFmtQty(baseQty)],['Pending reconciliations',recons.length]].map(([l,v])=>`<div class="inventory-costing-kpi"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('');
-  window.inventoryCostingVisibleRows = visible; inventoryCostingPage=0; renderInventoryCostingRows();
-  inventoryPendingReconRows=recons;inventoryReconPage=0;renderInventoryReconciliationQueue();
-  if(note)note.textContent=`Loaded ${visible.length} mapped reagent/test rows and ${costs.length} branch-item cost summaries. Cost per base unit is weighted average of approved supplier invoices.`;
-  void loadInventoryConsumptionAudit();
-  const usageSince=new Date();usageSince.setDate(usageSince.getDate()-90);const usageFrom=usageSince.toISOString().slice(0,10);
-  db.from('inventory_movements').select('branch_id,item_id,movement_type,quantity,movement_date').eq('movement_type','consumption').gte('movement_date',usageFrom).order('movement_date',{ascending:false}).limit(5000)
-    .then(({data,error})=>{
-      inventoryReorderConsumptionRows=error?[]:(data||[]);
-      renderInventoryReorderPlanner();
-      const reorderNote=$('inventoryReorderNote');
-      if(reorderNote&&error)reorderNote.textContent='Consumption history could not be read ('+error.message+'). Recommendations use configured minimum/reorder settings only; stock, costing and purchase records remain available.';
-    }).catch(error=>{
-      inventoryReorderConsumptionRows=[];
-      renderInventoryReorderPlanner();
-      const reorderNote=$('inventoryReorderNote');
-      if(reorderNote)reorderNote.textContent='Consumption history unavailable. Recommendations use configured minimum/reorder settings only. '+(error?.message||'');
+  ensureInventoryCostingPanel();
+  const note=$('inventoryCostingMessage');if(note)note.textContent='Loading branch stock balances…';
+  try{
+    // The stock view is the only blocking dependency for the stock and costing tables.
+    // Reconciliation, cost summaries and consumption history are loaded independently below.
+    const stockRes=await db.from('inventory_test_equivalent_stock')
+      .select('branch_id,item_id,test_id,item_name,test_name,stock_unit,quantity_per_test,current_base_qty,remaining_test_equivalent_units,weighted_avg_cost_per_base_unit')
+      .order('branch_id').order('item_name').limit(1500);
+    if(stockRes.error)throw new Error('Stock view: '+stockRes.error.message);
+    const rows=stockRes.data||[];
+    const branchFilter=$('inventoryBranchFilter')?.value||'';
+    const visible=rows.filter(r=>!branchFilter||String(r.branch_id)===String(branchFilter));
+    const pairMap=new Map();
+    for(const r of visible){
+      const key=`${r.branch_id}:${r.item_id}`;
+      if(!pairMap.has(key)){
+        const a=(inventoryAssignmentsCache||[]).find(x=>String(x.branch_id)===String(r.branch_id)&&String(x.item_id)===String(r.item_id));
+        const available=Number(r.current_base_qty||0),min=Number(a?.min_stock||0),reorder=Number(a?.reorder_qty||0);
+        const unitCost=r.weighted_avg_cost_per_base_unit==null?null:Number(r.weighted_avg_cost_per_base_unit);
+        let status='healthy';if(available<=0)status='zero';else if(min>0&&available<min)status='low';
+        pairMap.set(key,{branch_id:r.branch_id,item_id:r.item_id,item_name:r.item_name||`Item ${r.item_id}`,unit:r.stock_unit||a?.inventory_items?.unit||'',available,min_stock:min,reorder_qty:reorder,unit_cost:Number.isFinite(unitCost)&&unitCost>0?unitCost:null,stock_value:Number.isFinite(unitCost)&&unitCost>0?available*unitCost:null,status});
+      }
+    }
+    inventoryStockLedgerRows=[...pairMap.values()].sort((a,b)=>inventoryBranchName(a.branch_id).localeCompare(inventoryBranchName(b.branch_id))||a.item_name.localeCompare(b.item_name));
+    renderInventoryStockLedger();
+    // Isolate the new planner so a rendering issue cannot prevent the existing costing screen.
+    try{renderInventoryReorderPlanner();}catch(plannerError){
+      console.error('Reorder planner render error:',plannerError);
+      if($('inventoryReorderRows'))$('inventoryReorderRows').innerHTML=`<tr><td colspan="9">Reorder planner display error: ${esc(plannerError.message||plannerError)}</td></tr>`;
+    }
+    renderInventoryFinancialIntelligence();
+    renderInventoryControlCentre();
+    window.inventoryCostingVisibleRows=visible;inventoryCostingPage=0;renderInventoryCostingRows();
+    if($('inventoryCostingKpis'))$('inventoryCostingKpis').innerHTML=[
+      ['Mapped reagent/test rows',visible.length],
+      ['Unique reagents',new Set(visible.map(r=>r.item_id)).size],
+      ['Total base stock',inventoryFmtQty(visible.reduce((a,r)=>a+Number(r.current_base_qty||0),0))],
+      ['Pending reconciliations','Loading…']
+    ].map(([l,v])=>`<div class="inventory-costing-kpi"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('');
+    if(note)note.textContent=`Loaded ${visible.length} mapped reagent/test rows. Stock and costing tables use the existing inventory_test_equivalent_stock view.`;
+    // Reconciliation is supplemental; it must not block stock/costing display.
+    db.from('inventory_closing_reconciliations')
+      .select('id,branch_id,item_id,stock_date,system_qty,physical_qty,variance_qty,explanation,status,inventory_items(item_name)')
+      .eq('status','pending').order('created_at',{ascending:true}).limit(500)
+      .then(({data,error})=>{
+        if(error){console.warn('Reconciliation queue unavailable:',error.message);if($('inventoryReconRows'))$('inventoryReconRows').innerHTML=`<p class="inventory-empty">Reconciliation queue unavailable: ${esc(error.message)}</p>`;return;}
+        const recons=data||[];window.inventoryPendingReconciliations=recons.length;inventoryPendingReconRows=recons;inventoryReconPage=0;renderInventoryReconciliationQueue();
+        if($('inventoryCostingKpis')){
+          const cards=$('inventoryCostingKpis').querySelectorAll('.inventory-costing-kpi strong');
+          if(cards[3])cards[3].textContent=String(recons.length);
+        }
+        renderInventoryControlCentre();
+      }).catch(error=>console.warn('Reconciliation queue request failed:',error));
+    // Usage history is independent too; a missing usage query must not block stock tables.
+    const usageSince=new Date();usageSince.setDate(usageSince.getDate()-90);const usageFrom=usageSince.toISOString().slice(0,10);
+    db.from('inventory_movements')
+      .select('branch_id,item_id,movement_type,quantity,movement_date')
+      .eq('movement_type','consumption').gte('movement_date',usageFrom)
+      .order('movement_date',{ascending:false}).limit(5000)
+      .then(({data,error})=>{
+        inventoryReorderConsumptionRows=error?[]:(data||[]);
+        try{renderInventoryReorderPlanner();}catch(plannerError){
+          console.error('Reorder planner refresh error:',plannerError);
+          if($('inventoryReorderRows'))$('inventoryReorderRows').innerHTML=`<tr><td colspan="9">Reorder planner display error: ${esc(plannerError.message||plannerError)}</td></tr>`;
+        }
+        if(error&&$('inventoryReorderNote'))$('inventoryReorderNote').textContent='Consumption history unavailable: '+error.message+'. Recommendations will use configured minimum/reorder settings only.';
+      }).catch(error=>{
+        inventoryReorderConsumptionRows=[];try{renderInventoryReorderPlanner();}catch(_){}
+        if($('inventoryReorderNote'))$('inventoryReorderNote').textContent='Consumption history unavailable. Recommendations use configured minimum/reorder settings only.';
+      });
+    void loadInventoryConsumptionAudit();
+  }catch(error){
+    console.error('Inventory costing load error:',error);
+    const message=error?.message||String(error);
+    if(note)note.textContent='Inventory data unavailable: '+message;
+    ['inventoryStockLedgerRows','inventoryCostingRows','inventoryReorderRows'].forEach(id=>{
+      const el=$(id);if(el)el.innerHTML=`<tr><td colspan="9">Unable to load inventory data: ${esc(message)}</td></tr>`;
     });
+    if($('inventoryStockLedgerResultInfo'))$('inventoryStockLedgerResultInfo').textContent='Inventory data unavailable';
+    if($('inventoryCostingPageInfo'))$('inventoryCostingPageInfo').textContent='Inventory data unavailable';
+  }
 }
 function renderInventoryReorderPlanner(){
   if(!$('inventoryReorderRows'))return;
