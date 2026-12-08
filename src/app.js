@@ -3768,28 +3768,69 @@ async function extractZohoPdf(file){
   const unique=new Map();accounts.forEach(a=>unique.set([normaliseAccount(a.account_name),a.amount,a.section].join('|'),a));
   return {accounts:[...unique.values()],totals,periodStart:periodMatch?`${periodMatch[3]}-${periodMatch[2]}-${periodMatch[1]}`:null,periodEnd:periodMatch?`${periodMatch[6]}-${periodMatch[5]}-${periodMatch[4]}`:null,location:locationLine.replace(/^Location\s*:\s*/i,''),pageCount:pdf.numPages};
 }
+async function extractFinancialSpreadsheet(file){
+  const XLSX=await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+  const data=new Uint8Array(await file.arrayBuffer());
+  const wb=XLSX.read(data,{type:'array',cellDates:true});
+  const accounts=[],totals={};
+  const sectionNames=['Operating Income','Cost of Goods Sold','Operating Expense','Non Operating Income','Non Operating Expense','Other Comprehensive Income'];
+  const sectionPattern=s=>sectionNames.find(x=>String(s||'').trim().toLowerCase()===x.toLowerCase());
+  let periodStart=null,periodEnd=null,location='';
+  const dateToIso=v=>{if(v instanceof Date&&!isNaN(v))return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;const d=String(v||'').match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);return d?`${d[3]}-${String(d[2]).padStart(2,'0')}-${String(d[1]).padStart(2,'0')}`:null;};
+  for(const sheetName of wb.SheetNames){
+    const ws=wb.Sheets[sheetName];const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+    let section='';
+    for(const row of rows){
+      const cells=row.map(v=>String(v??'').trim()).filter(v=>v!=='');if(!cells.length)continue;
+      const joined=cells.join(' ');
+      if(/\bFrom\s*:?\s*\d{1,2}[\/-]\d{1,2}[\/-]\d{4}\s+To\s*:?\s*\d{1,2}[\/-]\d{1,2}[\/-]\d{4}/i.test(joined)){
+        const m=joined.match(/From\s*:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})\s+To\s*:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/i);if(m){periodStart=dateToIso(m[1]);periodEnd=dateToIso(m[2]);}
+      }
+      if(/^Location\s*:/i.test(joined))location=joined.replace(/^Location\s*:\s*/i,'');
+      const sec=sectionPattern(cells[0]);if(sec){section=sec;continue;}
+      const norm=joined.toLowerCase();
+      const totalLabel=['Total for Operating Income','Total for Cost of Goods Sold','Total for Operating Expense','Total for Non Operating Income','Total for Non Operating Expense','Gross Profit','Operating Profit','Net Profit/Loss'];
+      const total=totalLabel.find(x=>norm.startsWith(x.toLowerCase()));
+      if(total){const nums=row.filter(v=>typeof v==='number'||/^-?[\d,]+(?:\.\d+)?$/.test(String(v).trim()));if(nums.length)totals[total]=parseFinancialAmount(nums[nums.length-1]);continue;}
+      if(!section||section==='Other Comprehensive Income')continue;
+      // Zoho XLSX/CSV commonly places account text in the first non-empty cell and amount in the last numeric cell.
+      let amountIndex=-1,amount=0;
+      for(let i=row.length-1;i>=0;i--){const v=row[i];if(typeof v==='number'&&Number.isFinite(v)){amountIndex=i;amount=v;break;}if(typeof v==='string'&&/^-?\(?\s*[\d,]+(?:\.\d+)?\s*\)?$/.test(v.trim())){amountIndex=i;amount=parseFinancialAmount(v);break;}}
+      if(amountIndex<0)continue;
+      const account=cells.find(v=>!/^\d{1,2}[\/-]\d{1,2}[\/-]\d{4}$/.test(v)&&!/^₹?\s*-?[\d,]+(?:\.\d+)?$/.test(v)&&!/^\(?-?[\d,]+(?:\.\d+)?\)?$/.test(v));
+      if(!account||/^(account|amount|total|gross profit|operating profit|net profit\/loss)$/i.test(account))continue;
+      if(/^(profit and loss|statement of profit|basis:|from |to |location:|account code)/i.test(account))continue;
+      accounts.push({account_name:account,amount,section});
+    }
+  }
+  const unique=new Map();accounts.forEach(a=>unique.set([normaliseAccount(a.account_name),a.amount,a.section].join('|'),a));
+  return {accounts:[...unique.values()],totals,periodStart,periodEnd,location,pageCount:wb.SheetNames.length};
+}
 function parseFinancialAmount(v){let s=String(v||'').replace(/[₹,\s()]/g,'');let n=Number(s);if(String(v).includes('('))n=-Math.abs(n);return Number.isFinite(n)?n:0;}
 async function uploadFinancialPdf(){
   if(!financialAllowed()){financialMessage('Only Admin and Management users can upload financial statements.');return;}
   const branchId=$('financialBranch').value, month=$('financialPeriod').value, file=$('financialPdf').files?.[0];
-  if(!branchId||!month||!file){financialMessage('Select a branch, financial month and PDF file.');return;}
-  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){financialMessage('Please upload a PDF file.');return;}
-  if(file.size>15*1024*1024){financialMessage('PDF size must be 15 MB or less.');return;}
-  $('financialUploadBtn').disabled=true;financialMessage('Reading PDF and extracting Zoho account lines…');
+  if(!branchId||!month||!file){financialMessage('Select a reporting branch, financial month and P&L file.');return;}
+  const ext=file.name.toLowerCase().split('.').pop();
+  if(!['pdf','xlsx','xls','csv'].includes(ext)){financialMessage('Supported files are PDF, XLSX, XLS and CSV.');return;}
+  if(file.size>15*1024*1024){financialMessage('File size must be 15 MB or less.');return;}
+  $('financialUploadBtn').disabled=true;financialMessage(`Reading ${ext.toUpperCase()} P&L statement and extracting account lines…`);
   try{
-    const extracted=await extractZohoPdf(file);if(!extracted.accounts.length)throw new Error('No account rows were detected. Please verify that this is a text-readable Zoho Books P&L PDF.');
+    const extracted=ext==='pdf'?await extractZohoPdf(file):await extractFinancialSpreadsheet(file);
+    if(!extracted.accounts.length)throw new Error(`No P&L account rows were detected in this ${ext.toUpperCase()} file. Check that it contains account names, section headings and numeric amounts.`);
     const [yy,mm]=month.split('-').map(Number);const start=`${yy}-${String(mm).padStart(2,'0')}-01`;const end=`${yy}-${String(mm).padStart(2,'0')}-${String(new Date(yy,mm,0).getDate()).padStart(2,'0')}`;
-    if(extracted.periodStart&&extracted.periodStart!==start)throw new Error(`PDF period starts ${extracted.periodStart}, but selected month is ${month}. Please select the matching month.`);
+    if(extracted.periodStart&&extracted.periodStart!==start)throw new Error(`File period starts ${extracted.periodStart}, but selected month is ${month}. Please select the matching month.`);
     const branch=branches.find(b=>String(b.id)===String(branchId));const path=`${branchId}/${month}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
-    const {error:uploadError}=await db.storage.from('financial-pnl').upload(path,file,{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
+    const contentType=file.type||({'pdf':'application/pdf','xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xls':'application/vnd.ms-excel','csv':'text/csv'}[ext]);
+    const {error:uploadError}=await db.storage.from('financial-pnl').upload(path,file,{contentType,upsert:false});if(uploadError)throw uploadError;
     const reportPayload={branch_id:branchId,period_start:extracted.periodStart||start,period_end:extracted.periodEnd||end,source_filename:file.name,storage_path:path,status:'review',uploaded_by:user.id,location_label:extracted.location||branch?.branch_name||'',extracted_totals:extracted.totals,extracted_page_count:extracted.pageCount};
     const {data:report,error:reportError}=await db.from('financial_reports').insert(reportPayload).select('*').single();if(reportError)throw reportError;
-    const {data:savedMappings,error:mappingError}=await db.from('financial_account_mappings').select('account_name_normalized,category,expense_behaviour').eq('is_active',true);if(mappingError)throw mappingError;
+    const {data:savedMappings,error:mappingError}=await db.from('financial_account_mappings').select('account_name_normalized,category,expense_behaviour,variable_component_pct').eq('is_active',true);if(mappingError)throw mappingError;
     const mappingMap=new Map((savedMappings||[]).map(m=>[m.account_name_normalized,m]));
     const rows=extracted.accounts.map(a=>{const saved=mappingMap.get(normaliseAccount(a.account_name));const guess=saved?{category:saved.category,behaviour:saved.expense_behaviour,variablePct:Number(saved.variable_component_pct??50)}:guessFinancialMapping(a.account_name,a.section);return {report_id:report.id,account_name:a.account_name,amount:a.amount,section:a.section,mapped_category:guess.category,expense_behaviour:guess.behaviour,variable_component_pct:guess.variablePct??50,mapping_status:saved?'reviewed':guess.category==='Unmapped / review required'?'needs_review':'suggested'};});
     const {error:lineError}=await db.from('financial_report_lines').insert(rows);if(lineError)throw lineError;
-    $('financialPdf').value='';financialMessage(`Extracted ${rows.length} account lines from ${extracted.pageCount} PDF page(s) for ${branch?.branch_name||'selected branch'}. Please review the mappings and totals.`,true);await loadFinancialReports();await openFinancialReview(report.id);
-  }catch(err){financialMessage(`Upload/extraction failed: ${err.message||err}. If the PDF was uploaded before the error, check the report register before retrying.`);}
+    $('financialPdf').value='';financialMessage(`Extracted ${rows.length} account lines from ${file.name} for ${branch?.branch_name||'selected branch'}. Please review mappings and verify totals before approval.`,true);await loadFinancialReports();await openFinancialReview(report.id);
+  }catch(err){financialMessage(`Upload/extraction failed: ${err.message||err}. If the file was uploaded before the error, check the report register before retrying.`);}
   finally{$('financialUploadBtn').disabled=false;}
 }
 async function loadFinancialReports(){
