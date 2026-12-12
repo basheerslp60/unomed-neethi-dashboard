@@ -792,36 +792,37 @@ async function b2cEnsureTestCatalogue(){
 }
 function b2cMatchCatalogueTest(detected){
   const raw=String(detected||'').trim().toLowerCase();
-  // Confirmed catalogue mapping: FBS, PPBS and RBS all use the single
-  // combined Blood Glucose (FBS/PPBS/RBS) catalogue entry, ID 102.
-  // OCR may append the abbreviation in brackets, e.g. "Fasting Blood Sugar (FBS)".
-  const compact=raw.replace(/\\([^)]*\\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\\s+/g,' ');
-  const isBloodGlucose=/\\b(fbs|ppbs|rbs)\\b/.test(raw) ||
+  // Confirmed shared catalogue mapping: FBS, PPBS and RBS use test ID 102.
+  // Normalize OCR text so bracketed abbreviations and punctuation are accepted.
+  const compact=raw.replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+  const isBloodGlucose=/\b(fbs|ppbs|rbs)\b/i.test(raw) ||
     /^(fasting blood sugar|fasting sugar|glucose fasting|post ?prandial blood sugar|postprandial blood sugar|random blood sugar)$/.test(compact);
   if(isBloodGlucose){
     const glucoseTest=b2cTestsCache.find(t=>Number(t.id)===102 && t.active!==false);
     if(glucoseTest)return glucoseTest;
   }
   const aliases={
-    'fbs':'blood glucose (fbs/ppbs/rbs)','fasting blood sugar':'blood glucose (fbs/ppbs/rbs)','fasting sugar':'blood glucose (fbs/ppbs/rbs)','glucose fasting':'blood glucose (fbs/ppbs/rbs)',
-    'ppbs':'blood glucose (fbs/ppbs/rbs)','post prandial blood sugar':'blood glucose (fbs/ppbs/rbs)',
+    'fbs':'blood glucose (fbs/ppbs/rbs)','fasting blood sugar':'blood glucose (fbs/ppbs/rbs)',
+    'fasting blood sugar (fbs)':'blood glucose (fbs/ppbs/rbs)','fasting sugar':'blood glucose (fbs/ppbs/rbs)',
+    'glucose fasting':'blood glucose (fbs/ppbs/rbs)','ppbs':'blood glucose (fbs/ppbs/rbs)',
+    'post prandial blood sugar':'blood glucose (fbs/ppbs/rbs)','postprandial blood sugar':'blood glucose (fbs/ppbs/rbs)',
     'rbs':'blood glucose (fbs/ppbs/rbs)','random blood sugar':'blood glucose (fbs/ppbs/rbs)',
-    'crp':'c reactive protein (crp)','cbc':'complete blood count','hba1c':'hba1c','lpt':'lipid profile','lipid profile test':'lipid profile'
+    'crp':'c reactive protein (crp)','cbc':'complete blood count','hba1c':'hba1c',
+    'lpt':'lipid profile','lipid profile test':'lipid profile'
   };
-  const target=aliases[raw]||raw;
+  const target=aliases[raw]||aliases[compact]||raw;
   const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const targetNorm=norm(target);
   let matches=b2cTestsCache.filter(t=>norm(t.test_name)===targetNorm);
-  if(!matches.length && targetNorm==='bloodglucosefbsppbsrbs')matches=b2cTestsCache.filter(t=>/blood glucose/i.test(t.test_name)&&/(fbs|ppbs|rbs)/i.test(t.test_name));
+  if(!matches.length && targetNorm==='bloodglucosefbsppbsrbs'){
+    matches=b2cTestsCache.filter(t=>Number(t.id)===102 && t.active!==false);
+  }
   if(!matches.length){
     const aliasTokens=Object.entries(aliases).filter(([a,v])=>v===target).map(([a])=>norm(a));
     matches=b2cTestsCache.filter(t=>{const n=norm(t.test_name);return n===targetNorm||aliasTokens.some(a=>a&&n.includes(a));});
   }
-  // Clinical catalogue labels vary between branches (e.g. FBS, Fasting
-  // Glucose, Blood Sugar Fasting). Use conservative semantic matching,
-  // selecting automatically only when exactly one catalogue entry qualifies.
-  if(!matches.length && /^(fbs|fasting blood sugar|fasting sugar|glucose fasting)$/i.test(raw)){
-    matches=b2cTestsCache.filter(t=>/fast|fbs/i.test(t.test_name)&&/(glucose|sugar)/i.test(t.test_name));
+  if(!matches.length && /^(fbs|fasting blood sugar|fasting blood sugar fbs|fasting sugar|glucose fasting)$/i.test(compact)){
+    matches=b2cTestsCache.filter(t=>Number(t.id)===102 && t.active!==false);
   }
   if(!matches.length && /^(lpt|lipid profile test|lipid profile)$/i.test(raw)){
     matches=b2cTestsCache.filter(t=>/lipid/i.test(t.test_name));
@@ -888,7 +889,7 @@ async function b2cRunImageOcr(){
     for(const detected of parsed.tests){
       const match=b2cMatchCatalogueTest(detected);
       if(match){if(!b2cSelectedTests.some(t=>Number(t.test_id)===Number(match.id))){await b2cAddSelectedTest(match);suggested.push(match.test_name);}}
-      else {const raw=String(detected).toLowerCase();const target=/\\b(fbs|ppbs|rbs)\\b/i.test(raw)||/^(fasting blood sugar|fasting sugar|glucose fasting|post ?prandial blood sugar|random blood sugar)$/i.test(raw.replace(/\\([^)]*\\)/g,' ').replace(/[^a-z0-9]+/gi,' ').trim())?'Blood Glucose (FBS/PPBS/RBS)':detected;const n=target.toLowerCase().replace(/[^a-z0-9]/g,'');const candidates=b2cTestsCache.filter(t=>{const x=String(t.test_name).toLowerCase().replace(/[^a-z0-9]/g,'');return x===n||x.includes(n)||n.includes(x);});if(candidates.length>1)ambiguous.push(`${detected}: ${candidates.map(t=>t.test_name).join(' / ')}`);else unmatched.push(detected);}
+      else {const raw=String(detected).toLowerCase();const target=/\b(fbs|ppbs|rbs)\b/i.test(raw)||/^(fasting blood sugar|fasting sugar|glucose fasting|post ?prandial blood sugar|random blood sugar)$/i.test(raw.replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/gi,' ').trim())?'Blood Glucose (FBS/PPBS/RBS)':detected;const n=target.toLowerCase().replace(/[^a-z0-9]/g,'');const candidates=b2cTestsCache.filter(t=>{const x=String(t.test_name).toLowerCase().replace(/[^a-z0-9]/g,'');return x===n||x.includes(n)||n.includes(x);});if(candidates.length>1)ambiguous.push(`${detected}: ${candidates.map(t=>t.test_name).join(' / ')}`);else unmatched.push(detected);}
     }
     b2cRenderSelected();
     $('b2cOcrText').textContent=rawParts.join('\n\n');$('b2cOcrText').classList.remove('hidden');
