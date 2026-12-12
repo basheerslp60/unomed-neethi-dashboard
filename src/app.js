@@ -495,6 +495,9 @@ async function load(u) {
   branches=b||[];
   b2cPrepareBranchOptions();
   const b2cRoleAllowed=['admin','management','branch_staff'].includes(String(p.role||'').toLowerCase());
+  // Keep the target section itself available so refreshSidebarVisibility()
+  // does not hide the B2C navigation item for branch staff.
+  show('b2cSection', b2cRoleAllowed);
   document.querySelector('.nav-button[data-target="b2cSection"]')?.classList.toggle('hidden',!b2cRoleAllowed);
   $('who').textContent=p.full_name+' · '+p.role;
   // Load exact group rank immediately; do not make it depend on the rest of loadReports().
