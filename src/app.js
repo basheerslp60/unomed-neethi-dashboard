@@ -792,6 +792,12 @@ async function b2cEnsureTestCatalogue(){
 }
 function b2cMatchCatalogueTest(detected){
   const raw=String(detected||'').trim().toLowerCase();
+  // Confirmed catalogue mapping: FBS, PPBS and RBS all use the single
+  // combined Blood Glucose (FBS/PPBS/RBS) catalogue entry, ID 102.
+  if(/^(fbs|fasting blood sugar|fasting sugar|glucose fasting|ppbs|post prandial blood sugar|postprandial blood sugar|rbs|random blood sugar)$/.test(raw)){
+    const glucoseTest=b2cTestsCache.find(t=>Number(t.id)===102 && t.active!==false);
+    if(glucoseTest)return glucoseTest;
+  }
   const aliases={
     'fbs':'blood glucose (fbs/ppbs/rbs)','fasting blood sugar':'blood glucose (fbs/ppbs/rbs)','fasting sugar':'blood glucose (fbs/ppbs/rbs)','glucose fasting':'blood glucose (fbs/ppbs/rbs)',
     'ppbs':'blood glucose (fbs/ppbs/rbs)','post prandial blood sugar':'blood glucose (fbs/ppbs/rbs)',
