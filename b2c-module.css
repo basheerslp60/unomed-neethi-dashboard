@@ -8,3 +8,14 @@
 
 /* Per-label barcode processing summary */
 .b2c-barcode-results{margin:14px 0;padding:14px;border:1px solid #d7e2ee;border-radius:14px;background:#fbfdff}.b2c-label-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;color:#16345a}.b2c-label-summary span{color:#64748b;font-size:13px}.b2c-label-result{border:1px solid #dce6f0;border-radius:10px;background:#fff;padding:12px;margin-top:9px}.b2c-label-result-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.b2c-label-result dl{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:6px 12px;margin:10px 0 0;font-size:13px}.b2c-label-result dt{color:#64748b}.b2c-label-result dd{margin:0;color:#16345a;font-weight:600;overflow-wrap:anywhere}.b2c-label-pill{border-radius:20px;padding:4px 9px;font-size:12px;font-weight:700}.b2c-label-pill.success{background:#dcfce7;color:#166534}.b2c-label-pill.warning{background:#fef3c7;color:#92400e}.b2c-label-warning{color:#92400e;font-size:12px;margin:9px 0 0}@media(max-width:640px){.b2c-label-result dl{grid-template-columns:1fr;gap:2px}.b2c-label-result dd{margin-bottom:7px}}
+
+/* B2C management edit dialog */
+.b2c-edit-overlay{position:fixed;inset:0;z-index:10050;background:rgba(8,24,48,.58);display:flex;align-items:center;justify-content:center;padding:18px}
+.b2c-edit-dialog{background:#fff;color:#123052;width:min(900px,96vw);max-height:90vh;overflow:auto;border-radius:18px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.b2c-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.b2c-edit-grid label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
+.b2c-edit-grid input,.b2c-edit-grid select,.b2c-edit-grid textarea{width:100%;min-width:0;padding:10px;border:1px solid #cbd8e8;border-radius:9px;font:inherit}
+.b2c-edit-grid .wide{grid-column:1/-1}
+.b2c-edit-note{font-size:13px;color:#657b96}
+.b2c-edit-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+@media(max-width:700px){.b2c-edit-grid{grid-template-columns:1fr}.b2c-edit-grid .wide{grid-column:auto}}
