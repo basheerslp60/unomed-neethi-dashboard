@@ -476,6 +476,7 @@
       <div class="b2c-ocr-copy"><strong>Ayus barcode image reader</strong><small>Select multiple Ayus label images (JPG, PNG or WEBP; up to 10, 8 MB each). All images are stored privately after registration.</small></div>
       <div class="b2c-ocr-controls"><input id="b2cBarcodeImage" type="file" accept="image/jpeg,image/png,image/webp" multiple><button type="button" class="secondary" id="b2cRunOcr">Read barcode &amp; patient details</button></div>
       <div class="b2c-ocr-preview-wrap"><img id="b2cBarcodePreview" class="b2c-ocr-preview hidden" alt="Ayus barcode label preview"><div><p id="b2cOcrStatus" class="b2c-ocr-status" role="status">No barcode image selected.</p><pre id="b2cOcrText" class="b2c-ocr-text hidden"></pre></div></div>
+      <section id="b2cBarcodeResults" class="b2c-barcode-results hidden" aria-live="polite"></section>
       <p class="b2c-ocr-note">OCR is an assistive extraction step, not a verified patient identity check. Staff must confirm the patient name, age, sex, sample type, tests and barcode against Ayus before saving.</p>
     </div>
     <form id="b2cRegistrationForm" class="b2c-form">
