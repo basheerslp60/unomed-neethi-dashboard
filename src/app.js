@@ -781,6 +781,16 @@ function b2cMatchCatalogueTest(detected){
   }
   return matches.length===1?matches[0]:null;
 }
+let b2cLabelResults=[];
+function b2cRenderLabelResults(){
+  const host=$('b2cBarcodeResults');if(!host)return;
+  const seen=new Set(),duplicates=new Set();
+  for(const r of b2cLabelResults){if(r.barcode){if(seen.has(r.barcode))duplicates.add(r.barcode);seen.add(r.barcode);}}
+  const decoded=b2cLabelResults.filter(r=>r.barcode).length;
+  host.innerHTML=`<div class=\"b2c-label-summary\"><strong>Barcode processing summary</strong><span>${b2cLabelResults.length} image(s) · ${decoded} decoded · ${b2cLabelResults.length-decoded} need manual check</span></div>`+
+    b2cLabelResults.map((r,i)=>{const duplicate=r.barcode&&duplicates.has(r.barcode);const status=!r.barcode?'Not decoded':duplicate?'Duplicate barcode':'Decoded';const cls=!r.barcode||duplicate?'warning':'success';return `<article class=\"b2c-label-result\"><div class=\"b2c-label-result-head\"><strong>Label ${i+1}: ${esc(r.fileName)}</strong><span class=\"b2c-label-pill ${cls}\">${status}</span></div><dl><dt>Decoded barcode</dt><dd>${esc(r.barcode||'—')}</dd><dt>Printed Ayus reference (OCR)</dt><dd>${esc(r.printedRef||'—')}</dd><dt>Patient / age / sex</dt><dd>${esc([r.name,r.age?`${r.age} yrs`:'',r.sex].filter(Boolean).join(' · ')||'Not detected')}</dd><dt>Sample</dt><dd>${esc(r.sample||'Not detected')}</dd><dt>Tests detected</dt><dd>${esc((r.tests||[]).join(', ')||'No test detected')}</dd></dl>${duplicate?'<p class=\"b2c-label-warning\">This decoded barcode also appears on another uploaded image. Verify before saving.</p>':''}</article>`;}).join('');
+  host.classList.remove('hidden');
+}
 async function b2cRunImageOcr(){
   const files=Array.from($('b2cBarcodeImage')?.files||[]);if(!files.length){b2cOcrStatus('Choose one or more barcode label images first.',true);return;}
   if(files.length>10){b2cOcrStatus('Upload a maximum of 10 barcode labels per registration.',true);return;}
@@ -792,7 +802,7 @@ async function b2cRunImageOcr(){
   try{
     if(!window.Tesseract?.recognize)throw new Error('OCR library did not load. Refresh the page and check your internet connection.');
     await b2cEnsureTestCatalogue();
-    const allParsed=[],rawParts=[],barcodes=[];
+    const allParsed=[],rawParts=[],barcodes=[];b2cLabelResults=[];
     for(let fi=0;fi<files.length;fi++){
       const file=files[fi];b2cOcrStatus(`Processing label ${fi+1} of ${files.length}: enhancing image…`);
       const variants=await b2cImageVariants(file);b2cOcrStatus(`Label ${fi+1}/${files.length}: decoding barcode…`);
@@ -806,6 +816,7 @@ async function b2cRunImageOcr(){
       }
       rawParts.push(`--- ${file.name} ---\n${best.text}`);allParsed.push(b2cParseAyusOcr(best.text));
     }
+    b2cRenderLabelResults();
     // Use the first available patient identity fields; combine tests and references across all uploaded labels.
     const parsed={name:'',age:'',sex:'',sample:'',ref:'',tests:[]};
     for(const x of allParsed){for(const k of ['name','age','sex','sample','ref'])if(!parsed[k]&&x[k])parsed[k]=x[k];parsed.tests.push(...(x.tests||[]));}
