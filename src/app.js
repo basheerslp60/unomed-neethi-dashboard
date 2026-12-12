@@ -766,6 +766,10 @@ function b2cImageVariants(file){
         // The upper label commonly carries the accession and patient name; the lower area carries sample and test names.
         make(0,0,w,Math.round(h*.58),Math.min(4,1800/w),'contrast');
         make(0,Math.round(h*.35),w,h-Math.round(h*.35),Math.min(4,1800/w),'contrast');
+        // Standardized high-resolution header crops: accession + patient name are
+        // printed in a narrow top strip and can disappear in full-image scaling.
+        make(0,0,w,Math.round(h*.24),Math.max(1,Math.min(6,2600/w)),'contrast');
+        make(0,0,w,Math.round(h*.32),Math.max(1,Math.min(6,2600/w)),'threshold');
         resolve(variants);
       };img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open this image.'));};img.src=url;
     }catch(e){reject(e);}
@@ -792,7 +796,7 @@ function b2cMatchCatalogueTest(detected){
     'fbs':'blood glucose (fbs/ppbs/rbs)','fasting blood sugar':'blood glucose (fbs/ppbs/rbs)','fasting sugar':'blood glucose (fbs/ppbs/rbs)','glucose fasting':'blood glucose (fbs/ppbs/rbs)',
     'ppbs':'blood glucose (fbs/ppbs/rbs)','post prandial blood sugar':'blood glucose (fbs/ppbs/rbs)',
     'rbs':'blood glucose (fbs/ppbs/rbs)','random blood sugar':'blood glucose (fbs/ppbs/rbs)',
-    'crp':'c reactive protein (crp)','cbc':'complete blood count','hba1c':'hba1c'
+    'crp':'c reactive protein (crp)','cbc':'complete blood count','hba1c':'hba1c','lpt':'lipid profile','lipid profile test':'lipid profile'
   };
   const target=aliases[raw]||raw;
   const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -802,6 +806,15 @@ function b2cMatchCatalogueTest(detected){
   if(!matches.length){
     const aliasTokens=Object.entries(aliases).filter(([a,v])=>v===target).map(([a])=>norm(a));
     matches=b2cTestsCache.filter(t=>{const n=norm(t.test_name);return n===targetNorm||aliasTokens.some(a=>a&&n.includes(a));});
+  }
+  // Clinical catalogue labels vary between branches (e.g. FBS, Fasting
+  // Glucose, Blood Sugar Fasting). Use conservative semantic matching,
+  // selecting automatically only when exactly one catalogue entry qualifies.
+  if(!matches.length && /^(fbs|fasting blood sugar|fasting sugar|glucose fasting)$/i.test(raw)){
+    matches=b2cTestsCache.filter(t=>/fast|fbs/i.test(t.test_name)&&/(glucose|sugar)/i.test(t.test_name));
+  }
+  if(!matches.length && /^(lpt|lipid profile test|lipid profile)$/i.test(raw)){
+    matches=b2cTestsCache.filter(t=>/lipid/i.test(t.test_name));
   }
   return matches.length===1?matches[0]:null;
 }
@@ -816,7 +829,7 @@ function b2cRenderLabelResults(){
   host.classList.remove('hidden');
 }
 async function b2cRunImageOcr(){
-  const files=Array.from($('b2cBarcodeImage')?.files||[]);if(!files.length){b2cOcrStatus('Choose one or more barcode label images first.',true);return;}
+  const files=[...(b2cBarcodeFiles||[])];if(!files.length){b2cOcrStatus('Choose one or more barcode label images first.',true);return;}
   if(files.length>10){b2cOcrStatus('Upload a maximum of 10 barcode labels per registration.',true);return;}
   for(const file of files){if(!/^image\/(jpeg|png|webp)$/.test(file.type)){b2cOcrStatus('Only JPG, PNG and WEBP images are supported.',true);return;}if(file.size>8*1024*1024){b2cOcrStatus(`${file.name} is larger than 8 MB. Resize it and try again.`,true);return;}}
   b2cBarcodeFiles=files;b2cBarcodeFile=files[0];b2cBarcodeStoragePaths=[];
@@ -873,7 +886,20 @@ async function b2cRunImageOcr(){
     b2cOcrStatus(`Processed ${files.length} label(s): `+(found.join(' · ')||'No reliable fields detected')+'. Verify every field and test before saving.');
   }catch(err){b2cOcrStatus(err?.message||'Could not read this image. Try a clearer, well-lit image.',true);}finally{button.disabled=false;}
 }
-$('b2cBarcodeImage')?.addEventListener('change',()=>{const files=Array.from($('b2cBarcodeImage').files||[]);if(!files.length)return;b2cBarcodeFiles=files;b2cBarcodeFile=files[0];if(b2cBarcodePreviewUrl)URL.revokeObjectURL(b2cBarcodePreviewUrl);b2cBarcodePreviewUrl=URL.createObjectURL(files[0]);const img=$('b2cBarcodePreview');img.src=b2cBarcodePreviewUrl;img.classList.remove('hidden');b2cOcrStatus(`${files.length} label image(s) selected. Click “Read barcode & patient details”.`);});
+$('b2cBarcodeImage')?.addEventListener('change',()=>{
+  const newlySelected=Array.from($('b2cBarcodeImage').files||[]);if(!newlySelected.length)return;
+  const key=f=>`${f.name}|${f.size}|${f.lastModified}`;
+  const merged=[...(b2cBarcodeFiles||[])];
+  for(const f of newlySelected)if(!merged.some(x=>key(x)===key(f)))merged.push(f);
+  if(merged.length>10){b2cOcrStatus('A maximum of 10 barcode label images can be added. Remove/reset and try again.',true);return;}
+  b2cBarcodeFiles=merged;b2cBarcodeFile=merged[0];
+  // Keep the native file input synchronized so the same accumulated set is
+  // available to the existing form and upload flow after separate selections.
+  try{const dt=new DataTransfer();for(const f of merged)dt.items.add(f);$('b2cBarcodeImage').files=dt.files;}catch(_){}
+  if(b2cBarcodePreviewUrl)URL.revokeObjectURL(b2cBarcodePreviewUrl);
+  b2cBarcodePreviewUrl=URL.createObjectURL(merged[0]);const img=$('b2cBarcodePreview');img.src=b2cBarcodePreviewUrl;img.classList.remove('hidden');
+  b2cOcrStatus(`${merged.length} label image(s) queued (${newlySelected.length} newly added). Click “Read barcode & patient details” to process all labels.`);
+});
 $('b2cRunOcr')?.addEventListener('click',()=>void b2cRunImageOcr());
 
 $('b2cAddTest')?.addEventListener('click',()=>{const id=Number($('b2cTestPicker')?.value);const test=b2cTestsCache.find(t=>Number(t.id)===id);if(!test)return;if(b2cSelectedTests.some(t=>Number(t.test_id)===id)){b2cMsg('This test is already selected.');return;}void b2cAddSelectedTest(test);$('b2cTestPicker').value='';b2cMsg('');});
