@@ -672,68 +672,116 @@ let b2cBarcodeStoragePath=null;
 function b2cOcrStatus(message,isError=false){const el=$('b2cOcrStatus');if(el){el.textContent=message;el.classList.toggle('error',!!isError);}}
 function b2cSetIfEmpty(id,value){const el=$(id);if(el&&value&&!el.value)el.value=value;}
 function b2cParseAyusOcr(raw){
-  const text=String(raw||'').replace(/\r/g,'\n');
-  const lineAfter=(labels)=>{for(const label of labels){const re=new RegExp('(?:^|\\n)\\s*'+label+'\\s*[:#-]?\\s*([^\\n]+)','i');const m=text.match(re);if(m&&m[1])return m[1].trim();}return '';};
-  const name=lineAfter(['Patient\\s*Name','Name']);
-  const ageSex=text.match(/\b(\d{1,3})\s*\/?\s*(M|F|Male|Female)\b/i)||text.match(/\bAge\s*[:=-]?\s*(\d{1,3})\b/i);
-  const sample=lineAfter(['Sample\\s*Type','Sample']);
-  const ref=lineAfter(['Patient\\s*(?:ID|Ref(?:erence)?)','Reference\\s*ID','Ref\\s*No']);
-  const tests=[];
-  for(const line of text.split(/\n/).map(x=>x.trim()).filter(Boolean)){
-    const cleaned=line.replace(/^(?:test(?:s)?|investigation)\s*[:=-]?\s*/i,'').trim();
-    if(/\b(vitamin\s*d3?|serum\s*calcium|calcium|cbc|haemogram|hemogram|lipid\s*profile|lft|rft|tft|hba1c|tsh|uric\s*acid|creatinine|urea|sgot|sgpt|pt\s*\/\s*inr|prothrombin)\b/i.test(cleaned)) tests.push(cleaned.replace(/^[-•*\s]+/,''));
+  const lines=String(raw||'').replace(/\r/g,'\n').split('\n').map(x=>x.replace(/[|]/g,'I').trim()).filter(Boolean);
+  const joined=lines.join('\n');
+  const clean=v=>String(v||'').replace(/^[/\s:;,-]+|[/\s:;,-]+$/g,'').replace(/\s{2,}/g,' ').trim();
+  let ref='';
+  for(const line of lines){const m=line.match(/\b\d{2,6}\s*[-/]\s*[A-Z0-9]{3,}\b/i);if(m){ref=m[0].replace(/\s+/g,'').replace('/','-');break;}}
+  let name='';
+  for(const line of lines){
+    if(ref && line.toLowerCase().includes(ref.toLowerCase())){
+      const after=line.replace(new RegExp(ref.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').replace(/^\s*[/|:-]\s*/,'');
+      name=clean(after.replace(/\b(?:serum|plasma|urine|edta|whole blood)\b.*$/i,''));
+      if(name)break;
+    }
   }
-  return {name,age:ageSex?.[1]||'',sex:ageSex?.[2]||'',sample,ref,tests:[...new Set(tests)]};
+  if(!name){const m=joined.match(/(?:patient\s*name|name)\s*[:#-]?\s*([^\n]+)/i);if(m)name=clean(m[1]);}
+  name=name.replace(/\b(?:age|serum|plasma|urine|edta)\b.*$/i,'').trim();
+  let age='',sex='';
+  const ageSex=joined.match(/\b(\d{1,3})\s*(?:yrs?|years?)?\s*[/, -]*\s*(M|F|Male|Female)\b/i)||joined.match(/\b(M|F|Male|Female)\s*[/, -]*\s*(\d{1,3})\s*(?:yrs?|years?)?\b/i);
+  if(ageSex){if(/^\d/.test(ageSex[1])){age=ageSex[1];sex=ageSex[2];}else{sex=ageSex[1];age=ageSex[2];}}
+  if(!age){const m=joined.match(/\bAge\s*[:=-]?\s*(\d{1,3})\b/i);if(m)age=m[1];}
+  if(!sex){const m=joined.match(/\b(?:Sex|Gender)\s*[:=-]?\s*(Male|Female|M|F)\b/i);if(m)sex=m[1];}
+  let sample='';
+  const sampleMatch=joined.match(/\b(serum|plasma|edta|urine|whole\s*blood|fluoride|citrate|stool|swab|csf)\b/i);
+  if(sampleMatch)sample=sampleMatch[1].replace(/\b\w/g,c=>c.toUpperCase());
+  const tests=[];
+  const ignored=/^(?:\d{2,6}\s*[-/]\s*[A-Z0-9]+|serum|plasma|urine|edta|whole blood|\d{1,3}\s*(?:yrs?|years?)?\s*[/, -]*\s*(?:m|f|male|female)|date|time)\b/i;
+  const aliases=[
+    [/\bc\s*reactive\s*protein\b|\bcrp\b/i,'C Reactive Protein (CRP)'],
+    [/\bvitamin\s*d3?\b/i,'Vitamin D3'],[/\bserum\s*calcium\b|\bcalcium\b/i,'Serum Calcium'],
+    [/\bcomplete\s*blood\s*count\b|\bcbc\b|\bha?emogram\b/i,'CBC'],
+    [/\blipid\s*profile\b/i,'Lipid Profile'],[/\bhba1c\b/i,'HbA1c'],[/\bthyroid\s*profile\b|\btft\b/i,'TFT'],
+    [/\bthyroid\s*stimulating\s*hormone\b|\btsh\b/i,'TSH'],[/\bcreatinine\b/i,'Creatinine'],[/\buric\s*acid\b/i,'Uric Acid'],
+    [/\burea\b/i,'Urea'],[/\bsgot\b|\bast\b/i,'SGOT'],[/\bsgpt\b|\balt\b/i,'SGPT'],[/\bprothrombin\b|\bpt\s*\/\s*inr\b/i,'PT/INR']
+  ];
+  for(const line of lines){
+    const candidate=clean(line.replace(/^\(?\s*[A-Z0-9]+\s*\)?\s*[:.-]?\s*/i,''));
+    if(!candidate||ignored.test(candidate))continue;
+    for(const [re,label] of aliases){if(re.test(candidate)){tests.push(label);break;}}
+  }
+  return {name,age,sex,sample,ref,tests:[...new Set(tests)]};
 }
-async function b2cDecodeBarcode(file){
-  try{
-    if(!window.ZXing?.BrowserMultiFormatReader) return '';
-    const reader=new ZXing.BrowserMultiFormatReader();
-    const url=URL.createObjectURL(file);
-    const img=new Image(); img.src=url; await img.decode();
-    try{const result=await reader.decodeFromImageElement(img);return result?.getText?.()||'';}finally{URL.revokeObjectURL(url);reader.reset?.();}
-  }catch(_){return '';}
+function b2cImageVariants(file){
+  return new Promise(async(resolve,reject)=>{
+    try{
+      const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{
+        URL.revokeObjectURL(url);
+        const variants=[];
+        const make=(sx,sy,sw,sh,scale,mode)=>{
+          const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*scale));c.height=Math.max(1,Math.round(sh*scale));
+          const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+          ctx.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
+          if(mode){const d=ctx.getImageData(0,0,c.width,c.height),a=d.data;for(let i=0;i<a.length;i+=4){const y=(a[i]*.299+a[i+1]*.587+a[i+2]*.114);let v=mode==='threshold'?(y>170?255:0):Math.max(0,Math.min(255,(y-125)*1.65+128));a[i]=a[i+1]=a[i+2]=v;}ctx.putImageData(d,0,0);}
+          variants.push(c);
+        };
+        const w=img.naturalWidth,h=img.naturalHeight;
+        make(0,0,w,h,Math.min(3,2200/w),'contrast');
+        make(0,0,w,h,Math.min(3,2200/w),'threshold');
+        // The upper label commonly carries the accession and patient name; the lower area carries sample and test names.
+        make(0,0,w,Math.round(h*.58),Math.min(4,1800/w),'contrast');
+        make(0,Math.round(h*.35),w,h-Math.round(h*.35),Math.min(4,1800/w),'contrast');
+        resolve(variants);
+      };img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not open this image.'));};img.src=url;
+    }catch(e){reject(e);}
+  });
+}
+async function b2cDecodeBarcodeFromVariants(variants){
+  if(!window.ZXing?.BrowserMultiFormatReader)return '';
+  const reader=new ZXing.BrowserMultiFormatReader();
+  try{for(const canvas of variants){try{const image=new Image();image.src=canvas.toDataURL('image/png');await image.decode();const result=await reader.decodeFromImageElement(image);const value=result?.getText?.();if(value)return value;}catch(_){}}}finally{reader.reset?.();}
+  return '';
 }
 async function b2cRunImageOcr(){
-  const file=$('b2cBarcodeImage')?.files?.[0]; if(!file){b2cOcrStatus('Choose a barcode label image first.',true);return;}
+  const file=$('b2cBarcodeImage')?.files?.[0];if(!file){b2cOcrStatus('Choose a barcode label image first.',true);return;}
   if(!/^image\/(jpeg|png|webp)$/.test(file.type)){b2cOcrStatus('Please upload a JPG, PNG or WEBP image.',true);return;}
   if(file.size>8*1024*1024){b2cOcrStatus('Image is larger than 8 MB. Resize it and try again.',true);return;}
   b2cBarcodeFile=file;b2cBarcodeStoragePath=null;
-  if(b2cBarcodePreviewUrl)URL.revokeObjectURL(b2cBarcodePreviewUrl);
-  b2cBarcodePreviewUrl=URL.createObjectURL(file);
+  if(b2cBarcodePreviewUrl)URL.revokeObjectURL(b2cBarcodePreviewUrl);b2cBarcodePreviewUrl=URL.createObjectURL(file);
   const preview=$('b2cBarcodePreview');preview.src=b2cBarcodePreviewUrl;preview.classList.remove('hidden');
   const button=$('b2cRunOcr');button.disabled=true;
   try{
     if(!window.Tesseract?.recognize)throw new Error('OCR library did not load. Refresh the page and check your internet connection.');
-    b2cOcrStatus('Reading barcode…');
-    const barcode=await b2cDecodeBarcode(file);
-    if(barcode)b2cSetIfEmpty('b2cBarcode',barcode);
-    b2cOcrStatus('Reading printed patient details…');
-    const result=await Tesseract.recognize(file,'eng',{logger:m=>{if(m.status==='recognizing text')b2cOcrStatus(`Reading printed details… ${Math.round((m.progress||0)*100)}%`);}});
-    const raw=result?.data?.text||'';const parsed=b2cParseAyusOcr(raw);
-    b2cSetIfEmpty('b2cPatientName',parsed.name);
-    b2cSetIfEmpty('b2cPatientRef',parsed.ref);
-    b2cSetIfEmpty('b2cAge',parsed.age);
-    if(parsed.sex){const sx=/^(m|male)$/i.test(parsed.sex)?'Male':/^(f|female)$/i.test(parsed.sex)?'Female':'';b2cSetIfEmpty('b2cSex',sx);}
-    b2cSetIfEmpty('b2cSampleType',parsed.sample);
-    const suggested=[];
+    b2cOcrStatus('Enhancing full label image…');
+    const variants=await b2cImageVariants(file);
+    b2cOcrStatus('Decoding barcode across enhanced images…');
+    const barcode=await b2cDecodeBarcodeFromVariants(variants);
+    if(barcode)$('b2cBarcode').value=barcode;
+    let best={text:'',confidence:0};
+    for(let i=0;i<variants.length;i++){
+      b2cOcrStatus(`Reading full label and detail regions… pass ${i+1}/${variants.length}`);
+      const result=await Tesseract.recognize(variants[i],'eng',{logger:m=>{if(m.status==='recognizing text')b2cOcrStatus(`Reading label… pass ${i+1}/${variants.length} · ${Math.round((m.progress||0)*100)}%`);}});
+      const text=result?.data?.text||'',confidence=Number(result?.data?.confidence||0)+(text.match(/[A-Za-z]{3,}/g)||[]).length;
+      if(confidence>best.confidence)best={text,confidence};
+    }
+    const raw=best.text,parsed=b2cParseAyusOcr(raw);
+    if(parsed.name)$('b2cPatientName').value=parsed.name;
+    if(parsed.ref)$('b2cAyusRef').value=parsed.ref;
+    if(parsed.age)$('b2cAge').value=parsed.age;
+    if(parsed.sex){const sx=/^(m|male)$/i.test(parsed.sex)?'Male':/^(f|female)$/i.test(parsed.sex)?'Female':'';if(sx)$('b2cSex').value=sx;}
+    if(parsed.sample)$('b2cSampleType').value=parsed.sample;
+    const suggested=[],unmatched=[];
     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     for(const detected of parsed.tests){
-      const needle=norm(detected);
-      const matches=(b2cTestsCache||[]).filter(t=>{const candidate=norm(t.test_name);return candidate&&needle&&(needle===candidate||needle.includes(candidate)||candidate.includes(needle));});
-      if(matches.length===1&&!b2cSelectedTests.some(t=>Number(t.test_id)===Number(matches[0].id))){b2cSelectedTests.push({test_id:matches[0].id,test_name:matches[0].test_name,routing_type:'in_house',processing_centre_id:null});suggested.push(matches[0].test_name);}
+      const needle=norm(detected),matches=(b2cTestsCache||[]).filter(t=>{const candidate=norm(t.test_name);return candidate&&needle&&(needle===candidate||needle.includes(candidate)||candidate.includes(needle));});
+      if(matches.length===1&&!b2cSelectedTests.some(t=>Number(t.test_id)===Number(matches[0].id))){b2cSelectedTests.push({test_id:matches[0].id,test_name:matches[0].test_name,routing_type:'in_house',processing_centre_id:null});suggested.push(matches[0].test_name);}else if(!matches.length)unmatched.push(detected);
     }
     if(suggested.length)b2cRenderSelected();
     if(raw){$('b2cOcrText').textContent=raw;$('b2cOcrText').classList.remove('hidden');}
-    const found=[];
-    if(suggested.length)found.push('catalogue tests suggested: '+suggested.join(', '));
-    if(barcode)found.push('barcode decoded');else found.push('barcode not decoded — enter/verify manually');
-    if(parsed.name)found.push('patient name detected');
-    if(parsed.age)found.push('age detected');
-    if(parsed.sample)found.push('sample type detected');
-    b2cOcrStatus('OCR complete: '+found.join(' · ')+'. Verify every field and select tests from the shared catalogue.');
-  }catch(err){b2cOcrStatus(err?.message||'Could not read this image. Try a clearer, well-lit image.',true);}
-  finally{button.disabled=false;}
+    const found=[];if(parsed.ref)found.push('Ayus reference detected');if(parsed.name)found.push('patient name detected');if(parsed.age)found.push('age detected');if(parsed.sex)found.push('sex detected');if(parsed.sample)found.push('sample detected');if(suggested.length)found.push('catalogue tests matched: '+suggested.join(', '));if(unmatched.length)found.push('review unmatched tests: '+unmatched.join(', '));
+    found.push(barcode?'barcode decoded':'barcode not decoded — printed Ayus reference is separate; verify manually');
+    b2cOcrStatus('Full-label OCR complete: '+(found.join(' · ')||'No reliable fields detected')+'. Verify every field and test before saving.');
+  }catch(err){b2cOcrStatus(err?.message||'Could not read this image. Try a clearer, well-lit image.',true);}finally{button.disabled=false;}
 }
 $('b2cBarcodeImage')?.addEventListener('change',()=>{const file=$('b2cBarcodeImage').files?.[0];if(!file)return;b2cBarcodeFile=file;if(b2cBarcodePreviewUrl)URL.revokeObjectURL(b2cBarcodePreviewUrl);b2cBarcodePreviewUrl=URL.createObjectURL(file);const img=$('b2cBarcodePreview');img.src=b2cBarcodePreviewUrl;img.classList.remove('hidden');b2cOcrStatus('Image selected. Click “Read barcode & patient details”.');});
 $('b2cRunOcr')?.addEventListener('click',()=>void b2cRunImageOcr());
