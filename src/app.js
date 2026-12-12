@@ -691,8 +691,22 @@ async function b2cLoadPriceMaster(){
  }).join('')||'<tr><td colspan="5">No prices configured yet.</td></tr>';
 }
 async function loadB2CModule(){if(!db||!profile)return;b2cPrepareBranchOptions();const picker=$('b2cTestPicker');if(!b2cTestsCache.length){if(picker)picker.innerHTML='<option value="">Loading shared test catalogue…</option>';const {data,error}=await db.from('b2b_tests').select('id,test_name,active').eq('active',true).order('test_name');if(error){b2cMsg('Unable to load shared test catalogue: '+error.message);return;}b2cTestsCache=data||[];if(picker)picker.innerHTML='<option value="">Select a test</option>'+b2cTestsCache.map(t=>`<option value="${t.id}">${esc(t.test_name)}</option>`).join('');}await b2cLoadPriceMaster();const today=b2bLocalDate();if($('b2cDate')&&!$('b2cDate').value)$('b2cDate').value=today;await b2cLoadRegistrations();b2cLoaded=true;}
-async function b2cLoadRegistrations(){const body=$('b2cRows');if(body)body.innerHTML='<tr><td colspan="9">Loading registrations…</td></tr>';const {data,error}=await db.from('b2c_registrations').select('id,registration_no,originating_branch_id,patient_name,ayus_barcode_value,request_date,net_amount,registration_status,sample_accepted_at').order('created_at',{ascending:false}).limit(250);if(error){if(body)body.innerHTML=`<tr><td colspan="9">${esc(error.message)}</td></tr>`;return;}b2cRowsCache=data||[];const ids=b2cRowsCache.map(r=>r.id);let tests=[];if(ids.length){const result=await db.from('b2c_registration_tests').select('registration_id,test_name_snapshot,routing_type,test_status').in('registration_id',ids);if(result.error){if(body)body.innerHTML=`<tr><td colspan="9">${esc(result.error.message)}</td></tr>`;return;}tests=result.data||[];}b2cRowsCache.forEach(r=>r._tests=tests.filter(t=>Number(t.registration_id)===Number(r.id)));b2cRenderRows();const inhouse=tests.filter(t=>t.routing_type==='in_house').length,outsource=tests.filter(t=>t.routing_type==='outsource').length,pending=b2cRowsCache.filter(r=>!r.sample_accepted_at).length;const k=$('b2cKpis');if(k)k.innerHTML=[[b2cRowsCache.length,'Registrations loaded'],[pending,'Awaiting sample acceptance'],[inhouse,'In-house tests'],[outsource,'Outsourced tests']].map(([n,l])=>`<article><small>${l}</small><strong>${n}</strong></article>`).join('');}
-function b2cRenderRows(){const body=$('b2cRows');if(!body)return;const q=($('b2cSearch')?.value||'').toLowerCase(),status=$('b2cStatusFilter')?.value||'all';const rows=b2cRowsCache.filter(r=>(status==='all'||r.registration_status===status)&&[r.registration_no,r.patient_name,r.ayus_barcode_value].filter(Boolean).join(' ').toLowerCase().includes(q));body.innerHTML=rows.length?rows.map(r=>{const branch=branches.find(b=>Number(b.id)===Number(r.originating_branch_id));const names=(r._tests||[]).map(t=>t.test_name_snapshot).join(', ');const canAccept=!r.sample_accepted_at&&r.registration_status!=='cancelled';return `<tr><td><strong>${esc(r.registration_no||('B2C-'+r.id))}</strong></td><td>${esc(r.request_date||'')}</td><td>${esc(branch?.branch_name||('Branch '+r.originating_branch_id))}</td><td>${esc(r.patient_name)}</td><td>${esc(r.ayus_barcode_value||'—')}</td><td title="${esc(names)}">${esc(names||'—')}</td><td>${b2cMoney(r.net_amount)}</td><td><span class="b2c-status">${esc(String(r.registration_status||'registered').replaceAll('_',' '))}</span></td><td>${canAccept?`<button type="button" class="secondary" data-b2c-accept="${r.id}">Accept sample</button>`:'—'}</td></tr>`;}).join(''):'<tr><td colspan="9">No matching B2C registrations.</td></tr>';}
+async function b2cLoadRegistrations(){const body=$('b2cRows');if(body)body.innerHTML='<tr><td colspan="9">Loading registrations…</td></tr>';const {data,error}=await db.from('b2c_registrations').select('id,registration_no,originating_branch_id,patient_name,patient_ref,patient_age,patient_sex,ayus_barcode_value,ayus_reference,sample_type,request_date,gross_amount,discount_amount,net_amount,payment_status,payment_mode,payment_reference,invoice_reference,remarks,registration_status,sample_accepted_at').order('created_at',{ascending:false}).limit(250);if(error){if(body)body.innerHTML=`<tr><td colspan="9">${esc(error.message)}</td></tr>`;return;}b2cRowsCache=data||[];const ids=b2cRowsCache.map(r=>r.id);let tests=[];if(ids.length){const result=await db.from('b2c_registration_tests').select('registration_id,test_name_snapshot,routing_type,test_status').in('registration_id',ids);if(result.error){if(body)body.innerHTML=`<tr><td colspan="9">${esc(result.error.message)}</td></tr>`;return;}tests=result.data||[];}b2cRowsCache.forEach(r=>r._tests=tests.filter(t=>Number(t.registration_id)===Number(r.id)));b2cRenderRows();const inhouse=tests.filter(t=>t.routing_type==='in_house').length,outsource=tests.filter(t=>t.routing_type==='outsource').length,pending=b2cRowsCache.filter(r=>!r.sample_accepted_at).length;const k=$('b2cKpis');if(k)k.innerHTML=[[b2cRowsCache.length,'Registrations loaded'],[pending,'Awaiting sample acceptance'],[inhouse,'In-house tests'],[outsource,'Outsourced tests']].map(([n,l])=>`<article><small>${l}</small><strong>${n}</strong></article>`).join('');}
+function b2cRenderRows(){
+ const body=$('b2cRows');if(!body)return;
+ const q=($('b2cSearch')?.value||'').toLowerCase(),status=$('b2cStatusFilter')?.value||'all';
+ const role=String(profile?.role||'').toLowerCase(),canManage=['admin','management'].includes(role);
+ const rows=b2cRowsCache.filter(r=>(status==='all'||r.registration_status===status)&&[r.registration_no,r.patient_name,r.ayus_barcode_value].filter(Boolean).join(' ').toLowerCase().includes(q));
+ body.innerHTML=rows.length?rows.map(r=>{
+  const branch=branches.find(b=>Number(b.id)===Number(r.originating_branch_id));
+  const names=(r._tests||[]).map(t=>t.test_name_snapshot).join(', ');
+  const canAccept=!r.sample_accepted_at&&r.registration_status!=='cancelled';
+  const actions=[canAccept?`<button type="button" class="secondary" data-b2c-accept="${r.id}">Accept sample</button>`:''];
+  if(canManage){actions.push(`<button type="button" class="secondary" data-b2c-edit-registration="${r.id}">Edit</button>`);
+   if(r.registration_status!=='cancelled')actions.push(`<button type="button" class="secondary" data-b2c-delete-registration="${r.id}">Delete</button>`);}
+  return `<tr><td><strong>${esc(r.registration_no||('B2C-'+r.id))}</strong></td><td>${esc(r.request_date||'')}</td><td>${esc(branch?.branch_name||('Branch '+r.originating_branch_id))}</td><td>${esc(r.patient_name)}</td><td>${esc(r.ayus_barcode_value||'—')}</td><td title="${esc(names)}">${esc(names||'—')}</td><td>${b2cMoney(r.net_amount)}</td><td><span class="b2c-status">${esc(String(r.registration_status||'registered').replaceAll('_',' '))}</span></td><td>${actions.filter(Boolean).join(' ')||'—'}</td></tr>`;
+ }).join(''):'<tr><td colspan="9">No matching B2C registrations.</td></tr>';
+}
 // ---------------- B2C barcode image OCR + barcode decoding ----------------
 let b2cBarcodeFile=null;
 let b2cBarcodeFiles=[];
@@ -971,6 +985,58 @@ $('b2cPriceMasterRows')?.addEventListener('click',async e=>{
  await b2cLoadPriceMaster();
 });
 $('b2cPriceRefresh')?.addEventListener('click',()=>void b2cLoadPriceMaster());$('b2cBranch')?.addEventListener('change',()=>{b2cPriceCache.clear();b2cLoadPriceMaster();});$('b2cRefresh')?.addEventListener('click',()=>void b2cLoadRegistrations());$('b2cSearch')?.addEventListener('input',b2cRenderRows);$('b2cStatusFilter')?.addEventListener('change',b2cRenderRows);
+$('b2cRows')?.addEventListener('click',async e=>{
+ const role=String(profile?.role||'').toLowerCase();
+ const canManage=['admin','management'].includes(role);
+ const edit=e.target.closest('[data-b2c-edit-registration]');
+ if(edit){
+  if(!canManage){b2cMsg('Only Management and Admin can edit registrations.');return;}
+  const r=b2cRowsCache.find(x=>Number(x.id)===Number(edit.dataset.b2cEditRegistration));if(!r)return;
+  const form=`<div class="b2c-edit-overlay" id="b2cEditOverlay"><div class="b2c-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="b2cEditTitle"><h3 id="b2cEditTitle">Edit B2C registration — ${esc(r.registration_no||r.id)}</h3><div class="b2c-edit-grid">
+  <label>Patient name<input id="b2cEditPatient" value="${esc(r.patient_name||'')}"></label>
+  <label>Patient reference<input id="b2cEditPatientRef" value="${esc(r.patient_ref||'')}"></label>
+  <label>Age<input id="b2cEditAge" type="number" min="0" value="${r.patient_age??''}"></label>
+  <label>Sex<select id="b2cEditSex"><option value="">Not specified</option><option ${String(r.patient_sex||'').toLowerCase()==='male'?'selected':''}>Male</option><option ${String(r.patient_sex||'').toLowerCase()==='female'?'selected':''}>Female</option><option ${String(r.patient_sex||'').toLowerCase()==='other'?'selected':''}>Other</option></select></label>
+  <label>Ayus barcode<input id="b2cEditBarcode" value="${esc(r.ayus_barcode_value||'')}"></label>
+  <label>Ayus reference<input id="b2cEditAyusRef" value="${esc(r.ayus_reference||'')}"></label>
+  <label>Sample type<input id="b2cEditSample" value="${esc(r.sample_type||'')}"></label>
+  <label>Registration date<input id="b2cEditDate" type="date" value="${esc(r.request_date||'')}"></label>
+  <label>Gross amount (₹)<input id="b2cEditGross" type="number" min="0" step="0.01" value="${Number(r.gross_amount||0)}"></label>
+  <label>Discount (₹)<input id="b2cEditDiscount" type="number" min="0" step="0.01" value="${Number(r.discount_amount||0)}"></label>
+  <label>Payment status<select id="b2cEditPaymentStatus"><option value="pending" ${r.payment_status==='pending'?'selected':''}>Pending</option><option value="paid" ${r.payment_status==='paid'?'selected':''}>Paid</option><option value="part_paid" ${r.payment_status==='part_paid'?'selected':''}>Part paid</option><option value="waived" ${r.payment_status==='waived'?'selected':''}>Waived</option></select></label>
+  <label>Payment mode<select id="b2cEditPaymentMode"><option value="">Not specified</option>${['Cash','UPI','Card','Bank transfer','Other'].map(v=>`<option ${String(r.payment_mode||'').toLowerCase()===v.toLowerCase()?'selected':''}>${v}</option>`).join('')}</select></label>
+  <label>Payment / invoice reference<input id="b2cEditPaymentRef" value="${esc(r.payment_reference||r.invoice_reference||'')}"></label>
+  <label class="wide">Remarks<textarea id="b2cEditRemarks">${esc(r.remarks||'')}</textarea></label></div>
+  <p class="b2c-edit-note">This edits registration and billing details. Existing test rows and issued billing history are not rewritten here.</p>
+  <div class="b2c-edit-actions"><button type="button" class="primary" id="b2cEditSave">Save changes</button><button type="button" class="secondary" id="b2cEditCancel">Cancel</button></div></div></div>`;
+  document.getElementById('b2cEditOverlay')?.remove();document.body.insertAdjacentHTML('beforeend',form);
+  $('b2cEditCancel').onclick=()=> $('b2cEditOverlay')?.remove();
+  $('b2cEditSave').onclick=async()=>{
+   const gross=Number($('b2cEditGross').value||0),discount=Number($('b2cEditDiscount').value||0);
+   if(!$('b2cEditPatient').value.trim()){b2cMsg('Patient name is required.');return;}
+   if(gross<0||discount<0||discount>gross){b2cMsg('Check gross amount and discount.');return;}
+   const save=$('b2cEditSave');save.disabled=true;
+   const updates={patient_name:$('b2cEditPatient').value.trim(),patient_ref:$('b2cEditPatientRef').value.trim()||null,patient_age:$('b2cEditAge').value===''?null:Number($('b2cEditAge').value),patient_sex:$('b2cEditSex').value||null,ayus_barcode_value:$('b2cEditBarcode').value.trim()||null,ayus_reference:$('b2cEditAyusRef').value.trim()||null,sample_type:$('b2cEditSample').value.trim()||null,request_date:$('b2cEditDate').value,gross_amount:gross,discount_amount:discount,net_amount:Math.max(0,gross-discount),payment_status:$('b2cEditPaymentStatus').value,payment_mode:$('b2cEditPaymentMode').value.trim()||null,payment_reference:$('b2cEditPaymentRef').value.trim()||null,invoice_reference:$('b2cEditPaymentRef').value.trim()||null,remarks:$('b2cEditRemarks').value.trim()||null};
+   const {error}=await db.from('b2c_registrations').update(updates).eq('id',r.id);
+   if(error){save.disabled=false;b2cMsg('Registration update failed: '+error.message);return;}
+   await db.from('b2c_activity_events').insert({registration_id:r.id,event_type:'registration_edited',event_details:{updated_fields:Object.keys(updates)},performed_by:user.id});
+   $('b2cEditOverlay')?.remove();b2cMsg('B2C registration updated.',true);await b2cLoadRegistrations();
+  };
+  return;
+ }
+ const del=e.target.closest('[data-b2c-delete-registration]');
+ if(del){
+  if(!canManage){b2cMsg('Only Management and Admin can delete registrations.');return;}
+  const r=b2cRowsCache.find(x=>Number(x.id)===Number(del.dataset.b2cDeleteRegistration));if(!r)return;
+  if(!confirm(`Cancel registration ${r.registration_no||r.id} for ${r.patient_name}? This is a soft delete; the audit history and linked records will be retained.`))return;
+  del.disabled=true;
+  const {error}=await db.from('b2c_registrations').update({registration_status:'cancelled'}).eq('id',r.id);
+  if(error){del.disabled=false;b2cMsg('Registration cancellation failed: '+error.message);return;}
+  const audit=await db.from('b2c_activity_events').insert({registration_id:r.id,event_type:'registration_cancelled',event_details:{registration_no:r.registration_no,patient_name:r.patient_name,method:'soft_delete'},performed_by:user.id});
+  if(audit.error){b2cMsg('Registration cancelled, but audit event insert failed: '+audit.error.message);return;}
+  b2cMsg('Registration cancelled. Records and audit history retained.',true);await b2cLoadRegistrations();
+ }
+});
 $('b2cRows')?.addEventListener('click',async e=>{const btn=e.target.closest('[data-b2c-accept]');if(!btn)return;btn.disabled=true;const id=Number(btn.dataset.b2cAccept);const {error}=await db.from('b2c_registrations').update({sample_accepted_at:new Date().toISOString(),sample_accepted_by:user.id,registration_status:'sample_accepted'}).eq('id',id);if(error){btn.disabled=false;b2cMsg('Sample acceptance failed: '+error.message);return;}await db.from('b2c_activity_events').insert({registration_id:id,event_type:'sample_accepted',event_details:{branch_id:branches.find(b=>Number(b.id)===Number(b2cRowsCache.find(r=>Number(r.id)===id)?.originating_branch_id))?.id||null},performed_by:user.id});b2cMsg('Sample accepted at the originating branch.',true);await b2cLoadRegistrations();});
 
 // ---------------- B2B Sample Processing & Billing ----------------
