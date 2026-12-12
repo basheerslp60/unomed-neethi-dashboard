@@ -698,15 +698,15 @@ function b2cParseAyusOcr(raw){
   const tests=[];
   const ignored=/^(?:\d{2,6}\s*[-/]\s*[A-Z0-9]+|serum|plasma|urine|edta|whole blood|\d{1,3}\s*(?:yrs?|years?)?\s*[/, -]*\s*(?:m|f|male|female)|date|time)\b/i;
   const aliases=[
-    [/\bfasting\s*blood\s*sugar\b|\bfbs\b|\bglucose\s*fasting\b/i,'Fasting Blood Sugar (FBS)'],
-    [/\bpost\s*prandial\s*blood\s*sugar\b|\bppbs\b/i,'PPBS'],
-    [/\brandom\s*blood\s*sugar\b|\brbs\b/i,'RBS'],
     [/\bc\s*reactive\s*protein\b|\bcrp\b/i,'C Reactive Protein (CRP)'],
     [/\bvitamin\s*d3?\b/i,'Vitamin D3'],[/\bserum\s*calcium\b|\bcalcium\b/i,'Serum Calcium'],
     [/\bcomplete\s*blood\s*count\b|\bcbc\b|\bha?emogram\b/i,'CBC'],
     [/\blipid\s*profile\b/i,'Lipid Profile'],[/\bhba1c\b/i,'HbA1c'],[/\bthyroid\s*profile\b|\btft\b/i,'TFT'],
     [/\bthyroid\s*stimulating\s*hormone\b|\btsh\b/i,'TSH'],[/\bcreatinine\b/i,'Creatinine'],[/\buric\s*acid\b/i,'Uric Acid'],
-    [/\burea\b/i,'Urea'],[/\bsgot\b|\bast\b/i,'SGOT'],[/\bsgpt\b|\balt\b/i,'SGPT'],[/\bprothrombin\b|\bpt\s*\/\s*inr\b/i,'PT/INR']
+    [/\burea\b/i,'Urea'],[/\bsgot\b|\bast\b/i,'SGOT'],[/\bsgpt\b|\balt\b/i,'SGPT'],[/\bprothrombin\b|\bpt\s*\/\s*inr\b/i,'PT/INR'],
+    [/\bfasting\s*blood\s*sugar\b|\bfbs\b|\bglucose\s*fasting\b/i,'Blood Glucose (FBS/PPBS/RBS)'],
+    [/\bpost\s*prandial\s*blood\s*sugar\b|\bppbs\b/i,'Blood Glucose (FBS/PPBS/RBS)'],
+    [/\brandom\s*blood\s*sugar\b|\brbs\b/i,'Blood Glucose (FBS/PPBS/RBS)']
   ];
   for(const line of lines){
     const candidate=clean(line.replace(/^\(?\s*[A-Z0-9]+\s*\)?\s*[:.-]?\s*/i,''));
@@ -773,35 +773,29 @@ async function b2cRunImageOcr(){
     if(parsed.age)$('b2cAge').value=parsed.age;
     if(parsed.sex){const sx=/^(m|male)$/i.test(parsed.sex)?'Male':/^(f|female)$/i.test(parsed.sex)?'Female':'';if(sx)$('b2cSex').value=sx;}
     if(parsed.sample)$('b2cSampleType').value=parsed.sample;
-    const suggested=[],unmatched=[],ambiguous=[];
-    // Ensure the shared catalogue is available before attempting OCR-to-test matching.
+    const suggested=[],unmatched=[];
+    // Ensure catalogue is loaded before attempting OCR-to-test matching.
     if(!b2cTestsCache.length){
-      const {data,error}=await db.from('b2b_tests').select('id,test_name,active').eq('active',true).order('test_name');
-      if(error)throw new Error('Could not load the shared test catalogue for OCR matching: '+error.message);
-      b2cTestsCache=data||[];
+      b2cOcrStatus('Loading shared test catalogue for automatic test matching…');
+      const {data:catalogue,error:catalogueError}=await db.from('b2b_tests').select('id,test_name,active').eq('active',true).order('test_name');
+      if(catalogueError)throw new Error('OCR read the label, but the shared test catalogue could not be loaded: '+catalogueError.message);
+      b2cTestsCache=catalogue||[];
+      const picker=$('b2cTestPicker');
+      if(picker)picker.innerHTML='<option value="">Select a test</option>'+b2cTestsCache.map(t=>`<option value="${t.id}">${esc(t.test_name)}</option>`).join('');
     }
     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-    const resolveDetectedTest=detected=>{
-      const d=norm(detected);
-      // Ayus abbreviations map to the corresponding shared catalogue entry, not a new test.
-      const aliasRules=[
-        {keys:['fastingbloodsugar','fbs','glucosefasting'],match:t=>/bloodglucose/.test(norm(t.test_name))&&/fbs/.test(norm(t.test_name))},
-        {keys:['ppbs','postprandialbloodsugar'],match:t=>/bloodglucose/.test(norm(t.test_name))&&/ppbs/.test(norm(t.test_name))},
-        {keys:['rbs','randombloodsugar'],match:t=>/bloodglucose/.test(norm(t.test_name))&&/rbs/.test(norm(t.test_name))}
-      ];
-      const rule=aliasRules.find(r=>r.keys.some(k=>norm(k)===d));
-      if(rule)return b2cTestsCache.filter(t=>t.active!==false&&rule.match(t));
-      return b2cTestsCache.filter(t=>{const candidate=norm(t.test_name);return candidate&&d&&(d===candidate||d.includes(candidate)||candidate.includes(d));});
-    };
     for(const detected of parsed.tests){
-      const matches=resolveDetectedTest(detected);
-      if(matches.length===1&&!b2cSelectedTests.some(t=>Number(t.test_id)===Number(matches[0].id))){b2cSelectedTests.push({test_id:matches[0].id,test_name:matches[0].test_name,routing_type:'in_house',processing_centre_id:null});suggested.push(matches[0].test_name);}
-      else if(matches.length>1)ambiguous.push(detected);
-      else if(!matches.length)unmatched.push(detected);
+      const needle=norm(detected);
+      let matches=(b2cTestsCache||[]).filter(t=>norm(t.test_name)===needle);
+      if(!matches.length)matches=(b2cTestsCache||[]).filter(t=>{const candidate=norm(t.test_name);return candidate&&needle&&(needle.includes(candidate)||candidate.includes(needle));});
+      if(matches.length===1){
+        if(!b2cSelectedTests.some(t=>Number(t.test_id)===Number(matches[0].id))){b2cSelectedTests.push({test_id:matches[0].id,test_name:matches[0].test_name,routing_type:'in_house',processing_centre_id:null});suggested.push(matches[0].test_name);}
+      }else if(!matches.length)unmatched.push(detected);
+      else unmatched.push(detected+' (multiple catalogue matches; choose manually)');
     }
     if(suggested.length)b2cRenderSelected();
     if(raw){$('b2cOcrText').textContent=raw;$('b2cOcrText').classList.remove('hidden');}
-    const found=[];if(parsed.ref)found.push('Ayus reference detected');if(parsed.name)found.push('patient name detected');if(parsed.age)found.push('age detected');if(parsed.sex)found.push('sex detected');if(parsed.sample)found.push('sample detected');if(suggested.length)found.push('catalogue tests auto-selected: '+suggested.join(', '));if(ambiguous.length)found.push('choose catalogue match manually: '+ambiguous.join(', '));if(unmatched.length)found.push('review unmatched tests: '+unmatched.join(', '));
+    const found=[];if(parsed.ref)found.push('Ayus reference detected');if(parsed.name)found.push('patient name detected');if(parsed.age)found.push('age detected');if(parsed.sex)found.push('sex detected');if(parsed.sample)found.push('sample detected');if(suggested.length)found.push('catalogue tests matched: '+suggested.join(', '));if(unmatched.length)found.push('review unmatched tests: '+unmatched.join(', '));
     found.push(barcode?'barcode decoded':'barcode not decoded — printed Ayus reference is separate; verify manually');
     b2cOcrStatus('Full-label OCR complete: '+(found.join(' · ')||'No reliable fields detected')+'. Verify every field and test before saving.');
   }catch(err){b2cOcrStatus(err?.message||'Could not read this image. Try a clearer, well-lit image.',true);}finally{button.disabled=false;}
