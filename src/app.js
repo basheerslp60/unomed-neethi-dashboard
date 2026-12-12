@@ -702,6 +702,15 @@ function b2cParseAyusOcr(raw){
       if(m){name=clean(m[1]);break;}
     }
   }
+  // Some Ayus print/OCR passes split the accession and patient name into adjacent lines.
+  if(!name){
+    for(let i=0;i<lines.length;i++){
+      if(/\b\d{2,6}\s*[-/]\s*[A-Z0-9]{3,}\b/i.test(lines[i]) && lines[i+1]){
+        const m=lines[i+1].match(/\b((?:Mr|Mrs|Ms|Miss|Master|Baby|Dr)\.?\s+[A-Z][A-Z .'-]{1,60})\b/i);
+        if(m){name=clean(m[1]);break;}
+      }
+    }
+  }
   if(!name){
     const m=joined.match(/(?:patient\s*name|name)\s*[:#-]?\s*([^\n]+)/i);
     if(m)name=clean(m[1]);
@@ -822,17 +831,24 @@ async function b2cRunImageOcr(){
       const file=files[fi];b2cOcrStatus(`Processing label ${fi+1} of ${files.length}: enhancing image…`);
       const variants=await b2cImageVariants(file);b2cOcrStatus(`Label ${fi+1}/${files.length}: decoding barcode…`);
       const barcode=await b2cDecodeBarcodeFromVariants(variants);if(barcode&&!barcodes.includes(barcode))barcodes.push(barcode);
-      let best={text:'',confidence:-1};
+      let best={text:'',confidence:-1};const passTexts=[];
       for(let i=0;i<variants.length;i++){
         b2cOcrStatus(`Reading label ${fi+1}/${files.length} · OCR pass ${i+1}/${variants.length}…`);
         const result=await Tesseract.recognize(variants[i],'eng',{logger:m=>{if(m.status==='recognizing text')b2cOcrStatus(`Label ${fi+1}/${files.length} · pass ${i+1}/${variants.length} · ${Math.round((m.progress||0)*100)}%`);}});
-        const text=result?.data?.text||'',confidence=Number(result?.data?.confidence||0)+(text.match(/[A-Za-z]{3,}/g)||[]).length;
+        const text=result?.data?.text||'';
+        if(text.trim())passTexts.push(text);
+        const confidence=Number(result?.data?.confidence||0)+(text.match(/[A-Za-z]{3,}/g)||[]).length;
         if(confidence>best.confidence)best={text,confidence};
       }
-      rawParts.push(`--- ${file.name} ---\n${best.text}`);
-      const labelParsed=b2cParseAyusOcr(best.text);
+      // A single OCR pass may miss the small header. Parse the union of all passes
+      // so a readable name/reference from the enlarged header crop is not discarded
+      // just because another pass scored higher on the larger body text.
+      const combinedOcrText=[...new Set(passTexts.map(t=>t.trim()).filter(Boolean))].join('\n');
+      const displayOcrText=combinedOcrText||best.text;
+      rawParts.push(`--- ${file.name} ---\n${displayOcrText}`);
+      const labelParsed=b2cParseAyusOcr(displayOcrText);
       allParsed.push(labelParsed);
-      b2cLabelResults.push({fileName:file.name,barcode:barcode||'',printedRef:labelParsed.ref||'',name:labelParsed.name||'',age:labelParsed.age||'',sex:labelParsed.sex||'',sample:labelParsed.sample||'',tests:labelParsed.tests||[],rawText:best.text});
+      b2cLabelResults.push({fileName:file.name,barcode:barcode||'',printedRef:labelParsed.ref||'',name:labelParsed.name||'',age:labelParsed.age||'',sex:labelParsed.sex||'',sample:labelParsed.sample||'',tests:labelParsed.tests||[],rawText:displayOcrText});
     }
     // Use the first available patient identity fields; combine tests and references across all uploaded labels.
     b2cRenderLabelResults();
