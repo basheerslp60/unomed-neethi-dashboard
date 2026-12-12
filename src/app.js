@@ -680,21 +680,33 @@ let b2cBarcodeStoragePaths=[];
 function b2cOcrStatus(message,isError=false){const el=$('b2cOcrStatus');if(el){el.textContent=message;el.classList.toggle('error',!!isError);}}
 function b2cSetIfEmpty(id,value){const el=$(id);if(el&&value&&!el.value)el.value=value;}
 function b2cParseAyusOcr(raw){
-  const lines=String(raw||'').replace(/\r/g,'\n').split('\n').map(x=>x.replace(/[|]/g,'I').trim()).filter(Boolean);
+  const lines=String(raw||'').replace(/\r/g,'\n').split('\n').map(x=>x.replace(/[|]/g,'I').replace(/\s+/g,' ').trim()).filter(Boolean);
   const joined=lines.join('\n');
   const clean=v=>String(v||'').replace(/^[/\s:;,-]+|[/\s:;,-]+$/g,'').replace(/\s{2,}/g,' ').trim();
   let ref='';
   for(const line of lines){const m=line.match(/\b\d{2,6}\s*[-/]\s*[A-Z0-9]{3,}\b/i);if(m){ref=m[0].replace(/\s+/g,'').replace('/','-');break;}}
   let name='';
+  // Ayus labels commonly print the accession and patient name together in the top header.
   for(const line of lines){
     if(ref && line.toLowerCase().includes(ref.toLowerCase())){
-      const after=line.replace(new RegExp(ref.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').replace(/^\s*[/|:-]\s*/,'');
-      name=clean(after.replace(/\b(?:serum|plasma|urine|edta|whole blood)\b.*$/i,''));
-      if(name)break;
+      let after=line.replace(new RegExp(ref.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').replace(/^\s*[/|:;,-]+\s*/,'');
+      after=after.replace(/\b(?:serum|plasma|urine|edta|whole blood|plasma)\b.*$/i,'');
+      after=clean(after);
+      if(after && /[A-Za-z]{2,}/.test(after)) {name=after;break;}
     }
   }
-  if(!name){const m=joined.match(/(?:patient\s*name|name)\s*[:#-]?\s*([^\n]+)/i);if(m)name=clean(m[1]);}
-  name=name.replace(/\b(?:age|serum|plasma|urine|edta)\b.*$/i,'').trim();
+  // Fallback: header may be split over a separate OCR line or the reference may be unreadable.
+  if(!name){
+    for(const line of lines){
+      const m=line.match(/\b((?:Mr|Mrs|Ms|Miss|Master|Baby|Dr)\.?\s+[A-Z][A-Z .'-]{1,60})\b/i);
+      if(m){name=clean(m[1]);break;}
+    }
+  }
+  if(!name){
+    const m=joined.match(/(?:patient\s*name|name)\s*[:#-]?\s*([^\n]+)/i);
+    if(m)name=clean(m[1]);
+  }
+  name=name.replace(/\b(?:age|serum|plasma|urine|edta|whole blood)\b.*$/i,'').trim();
   let age='',sex='';
   const ageSex=joined.match(/\b(\d{1,3})\s*(?:yrs?|years?)?\s*[/, -]*\s*(M|F|Male|Female)\b/i)||joined.match(/\b(M|F|Male|Female)\s*[/, -]*\s*(\d{1,3})\s*(?:yrs?|years?)?\b/i);
   if(ageSex){if(/^\d/.test(ageSex[1])){age=ageSex[1];sex=ageSex[2];}else{sex=ageSex[1];age=ageSex[2];}}
@@ -704,21 +716,24 @@ function b2cParseAyusOcr(raw){
   const sampleMatch=joined.match(/\b(serum|plasma|edta|urine|whole\s*blood|fluoride|citrate|stool|swab|csf)\b/i);
   if(sampleMatch)sample=sampleMatch[1].replace(/\b\w/g,c=>c.toUpperCase());
   const tests=[];
-  const ignored=/^(?:\d{2,6}\s*[-/]\s*[A-Z0-9]+|serum|plasma|urine|edta|whole blood|\d{1,3}\s*(?:yrs?|years?)?\s*[/, -]*\s*(?:m|f|male|female)|date|time)\b/i;
   const aliases=[
-    [/\bfasting\s*(?:blood\s*)?sugar\b|\bfbs\b|\bglucose\s*fasting\b|\bblood\s*sugar\s*\(?\s*fbs\s*\)?/i,'Blood Glucose (FBS/PPBS/RBS)'],
-    [/\bpost\s*prandial\s*(?:blood\s*)?sugar\b|\bppbs\b/i,'Blood Glucose (FBS/PPBS/RBS)'],
-    [/\brandom\s*(?:blood\s*)?sugar\b|\brbs\b/i,'Blood Glucose (FBS/PPBS/RBS)'],
+    [/\bfasting\s*(?:blood\s*)?sugar\b|\bfbs\b|\bglucose\s*fasting\b|\bblood\s*sugar\s*\(?\s*fbs\s*\)?/i,'Fasting Blood Sugar (FBS)'],
+    [/\bpost\s*prandial\s*(?:blood\s*)?sugar\b|\bppbs\b/i,'PPBS'],
+    [/\brandom\s*(?:blood\s*)?sugar\b|\brbs\b/i,'RBS'],
     [/\bc\s*reactive\s*protein\b|\bcrp\b/i,'C Reactive Protein (CRP)'],
     [/\bvitamin\s*d3?\b/i,'Vitamin D3'],[/\bserum\s*calcium\b|\bcalcium\b/i,'Serum Calcium'],
     [/\bcomplete\s*blood\s*count\b|\bcbc\b|\bha?emogram\b/i,'CBC'],
     [/\blipid\s*profile\b/i,'Lipid Profile'],[/\bhba1c\b/i,'HbA1c'],[/\bthyroid\s*profile\b|\btft\b/i,'TFT'],
     [/\bthyroid\s*stimulating\s*hormone\b|\btsh\b/i,'TSH'],[/\bcreatinine\b/i,'Creatinine'],[/\buric\s*acid\b/i,'Uric Acid'],
-    [/\burea\b/i,'Urea'],[/\bsgot\b|\bast\b/i,'SGOT'],[/\bsgpt\b|\balt\b/i,'SGPT'],[/\bprothrombin\b|\bpt\s*\/\s*inr\b/i,'PT/INR']
+    [/\burea\b/i,'Urea'],[/\bsgot\b|\bast\b/i,'SGOT'],[/\bsgpt\b|\balt\b/i,'SGPT'],[/\bprothrombin\b|\bpt\s*\/\s*inr\b/i,'PT/INR'],
+    [/\blpt\b/i,'LPT']
   ];
   for(const line of lines){
-    const candidate=clean(line.replace(/^\s*[•*–—-]+\s*/,''));
-    if(!candidate||ignored.test(candidate))continue;
+    let candidate=clean(line.replace(/^\s*[•*–—-]+\s*/,'')); 
+    // Remove accession/name header and sample demographics before test matching.
+    if(ref && candidate.toLowerCase().includes(ref.toLowerCase())) candidate=clean(candidate.replace(new RegExp(ref.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'').replace(/^\s*[/|:;,-]+\s*/,'')); 
+    candidate=candidate.replace(/\b(?:serum|plasma|urine|edta|whole blood)\s*\/?.*$/i,'').trim();
+    if(!candidate || /^\d{1,3}\s*(?:yrs?|years?)?\s*[/, -]*\s*(?:m|f|male|female)\b/i.test(candidate)) continue;
     for(const [re,label] of aliases){if(re.test(candidate)){tests.push(label);break;}}
   }
   return {name,age,sex,sample,ref,tests:[...new Set(tests)]};
@@ -814,13 +829,18 @@ async function b2cRunImageOcr(){
         const text=result?.data?.text||'',confidence=Number(result?.data?.confidence||0)+(text.match(/[A-Za-z]{3,}/g)||[]).length;
         if(confidence>best.confidence)best={text,confidence};
       }
-      rawParts.push(`--- ${file.name} ---\n${best.text}`);allParsed.push(b2cParseAyusOcr(best.text));
+      rawParts.push(`--- ${file.name} ---\n${best.text}`);
+      const labelParsed=b2cParseAyusOcr(best.text);
+      allParsed.push(labelParsed);
+      b2cLabelResults.push({fileName:file.name,barcode:barcode||'',printedRef:labelParsed.ref||'',name:labelParsed.name||'',age:labelParsed.age||'',sex:labelParsed.sex||'',sample:labelParsed.sample||'',tests:labelParsed.tests||[],rawText:best.text});
     }
-    b2cRenderLabelResults();
     // Use the first available patient identity fields; combine tests and references across all uploaded labels.
+    b2cRenderLabelResults();
     const parsed={name:'',age:'',sex:'',sample:'',ref:'',tests:[]};
     for(const x of allParsed){for(const k of ['name','age','sex','sample','ref'])if(!parsed[k]&&x[k])parsed[k]=x[k];parsed.tests.push(...(x.tests||[]));}
     parsed.tests=[...new Set(parsed.tests)];
+    const identityKeys=['name','ref'];
+    const identityConflicts=identityKeys.filter(k=>new Set(allParsed.map(x=>String(x[k]||'').trim().toLowerCase()).filter(Boolean)).size>1);
     if(parsed.name)$('b2cPatientName').value=parsed.name;if(parsed.ref)$('b2cAyusRef').value=parsed.ref;if(parsed.age)$('b2cAge').value=parsed.age;
     if(parsed.sex){const sx=/^(m|male)$/i.test(parsed.sex)?'Male':/^(f|female)$/i.test(parsed.sex)?'Female':'';if(sx)$('b2cSex').value=sx;}
     if(parsed.sample)$('b2cSampleType').value=parsed.sample;
@@ -833,7 +853,7 @@ async function b2cRunImageOcr(){
     }
     b2cRenderSelected();
     $('b2cOcrText').textContent=rawParts.join('\n\n');$('b2cOcrText').classList.remove('hidden');
-    const found=[];if(parsed.ref)found.push('Ayus reference detected');if(parsed.name)found.push('patient name detected');if(parsed.age)found.push('age detected');if(parsed.sex)found.push('sex detected');if(parsed.sample)found.push('sample detected');if(suggested.length)found.push('tests auto-selected: '+suggested.join(', '));if(ambiguous.length)found.push('manual review required: '+ambiguous.join('; '));if(unmatched.length)found.push('unmatched tests: '+unmatched.join(', '));found.push(barcodes.length?`${barcodes.length} barcode(s) decoded`:'barcode not decoded — verify printed reference manually');
+    const found=[];if(parsed.ref)found.push('Ayus reference detected');if(parsed.name)found.push('patient name detected');if(parsed.age)found.push('age detected');if(parsed.sex)found.push('sex detected');if(parsed.sample)found.push('sample detected');if(suggested.length)found.push('tests auto-selected: '+suggested.join(', '));if(ambiguous.length)found.push('manual review required: '+ambiguous.join('; '));if(unmatched.length)found.push('unmatched tests: '+unmatched.join(', '));if(identityConflicts.length)found.push('WARNING: labels contain different patient identity details ('+identityConflicts.join(', ')+'); verify before saving');found.push(barcodes.length?`${barcodes.length} barcode(s) decoded`:'barcode not decoded — verify printed reference manually');
     b2cOcrStatus(`Processed ${files.length} label(s): `+(found.join(' · ')||'No reliable fields detected')+'. Verify every field and test before saving.');
   }catch(err){b2cOcrStatus(err?.message||'Could not read this image. Try a clearer, well-lit image.',true);}finally{button.disabled=false;}
 }
