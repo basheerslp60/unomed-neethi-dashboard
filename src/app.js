@@ -794,7 +794,11 @@ function b2cMatchCatalogueTest(detected){
   const raw=String(detected||'').trim().toLowerCase();
   // Confirmed catalogue mapping: FBS, PPBS and RBS all use the single
   // combined Blood Glucose (FBS/PPBS/RBS) catalogue entry, ID 102.
-  if(/^(fbs|fasting blood sugar|fasting sugar|glucose fasting|ppbs|post prandial blood sugar|postprandial blood sugar|rbs|random blood sugar)$/.test(raw)){
+  // OCR may append the abbreviation in brackets, e.g. "Fasting Blood Sugar (FBS)".
+  const compact=raw.replace(/\\([^)]*\\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\\s+/g,' ');
+  const isBloodGlucose=/\\b(fbs|ppbs|rbs)\\b/.test(raw) ||
+    /^(fasting blood sugar|fasting sugar|glucose fasting|post ?prandial blood sugar|postprandial blood sugar|random blood sugar)$/.test(compact);
+  if(isBloodGlucose){
     const glucoseTest=b2cTestsCache.find(t=>Number(t.id)===102 && t.active!==false);
     if(glucoseTest)return glucoseTest;
   }
@@ -884,7 +888,7 @@ async function b2cRunImageOcr(){
     for(const detected of parsed.tests){
       const match=b2cMatchCatalogueTest(detected);
       if(match){if(!b2cSelectedTests.some(t=>Number(t.test_id)===Number(match.id))){await b2cAddSelectedTest(match);suggested.push(match.test_name);}}
-      else {const raw=String(detected).toLowerCase();const target=/^(fbs|ppbs|rbs|fasting blood sugar|post prandial blood sugar|random blood sugar)$/i.test(raw)?'Blood Glucose (FBS/PPBS/RBS)':detected;const n=target.toLowerCase().replace(/[^a-z0-9]/g,'');const candidates=b2cTestsCache.filter(t=>{const x=String(t.test_name).toLowerCase().replace(/[^a-z0-9]/g,'');return x===n||x.includes(n)||n.includes(x);});if(candidates.length>1)ambiguous.push(`${detected}: ${candidates.map(t=>t.test_name).join(' / ')}`);else unmatched.push(detected);}
+      else {const raw=String(detected).toLowerCase();const target=/\\b(fbs|ppbs|rbs)\\b/i.test(raw)||/^(fasting blood sugar|fasting sugar|glucose fasting|post ?prandial blood sugar|random blood sugar)$/i.test(raw.replace(/\\([^)]*\\)/g,' ').replace(/[^a-z0-9]+/gi,' ').trim())?'Blood Glucose (FBS/PPBS/RBS)':detected;const n=target.toLowerCase().replace(/[^a-z0-9]/g,'');const candidates=b2cTestsCache.filter(t=>{const x=String(t.test_name).toLowerCase().replace(/[^a-z0-9]/g,'');return x===n||x.includes(n)||n.includes(x);});if(candidates.length>1)ambiguous.push(`${detected}: ${candidates.map(t=>t.test_name).join(' / ')}`);else unmatched.push(detected);}
     }
     b2cRenderSelected();
     $('b2cOcrText').textContent=rawParts.join('\n\n');$('b2cOcrText').classList.remove('hidden');
