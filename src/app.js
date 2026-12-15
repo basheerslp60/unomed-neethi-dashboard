@@ -489,6 +489,8 @@ async function load(u) {
     active: p.active
   });
   profile=p; $('app').dataset.role = p.role;
+  const automationPanel=$('b2cB2bAutomationPanel');
+  if(automationPanel)automationPanel.classList.toggle('hidden',!['admin','management'].includes(String(p.role||'').trim().toLowerCase()));
   document.querySelector('.instrument-nav')?.classList.toggle('hidden',!['admin','management','technical_head','branch_staff'].includes(String(p.role||'').toLowerCase()));
   const {data:b,error:be} = await db.from('branches').select('id,branch_name,network,active').eq('active',true).order('branch_name');
   if(be) { msg('loginMsg',be.message); return; }
@@ -664,9 +666,13 @@ const b2cMoney=v=>'₹'+Number(v||0).toLocaleString('en-IN',{minimumFractionDigi
 function b2cMsg(message,ok=false){const el=$('b2cMessage');if(el){el.textContent=message||'';el.classList.toggle('success',!!ok);}}
 async function b2cLoadB2bAutomationSettings(){
  const panel=$('b2cB2bAutomationPanel'),host=$('b2cB2bAutomationRows');
- const role=String(profile?.role||'').toLowerCase();
- if(!panel||!['admin','management'].includes(role))return;
- panel.classList.remove('hidden'); if(host)host.innerHTML='<tr><td colspan="3">Loading…</td></tr>';
+ const role=String(profile?.role||'').trim().toLowerCase();
+ const canManageAutomation=['admin','management'].includes(role);
+ // Always set visibility explicitly. This also prevents a panel left open by a
+ // previous admin session from remaining visible after a branch-staff login.
+ if(panel)panel.classList.toggle('hidden',!canManageAutomation);
+ if(!panel||!canManageAutomation)return;
+ if(host)host.innerHTML='<tr><td colspan="3">Loading…</td></tr>';
  const [{data:settings,error:se},{data:branchRows,error:be}]=await Promise.all([
   db.from('b2c_b2b_automation_settings').select('branch_id,enabled'),
   db.from('branches').select('id,branch_name,network,active').eq('active',true).order('branch_name')
@@ -676,6 +682,8 @@ async function b2cLoadB2bAutomationSettings(){
  if(host)host.innerHTML=(branchRows||[]).map(b=>`<tr><td>${esc(b.network+' — '+b.branch_name)}</td><td><label class="b2c-automation-toggle"><input type="checkbox" data-b2c-b2b-branch="${Number(b.id)}" ${enabled.get(Number(b.id))?'checked':''}> <strong>${enabled.get(Number(b.id))?'Enabled':'Disabled'}</strong></label></td><td>${Number(b.id)===Number(branchRows.find(x=>x.branch_name.toLowerCase().includes('trikaripur'))?.id)?'Pilot branch':'Manual B2B unchanged when off'}</td></tr>`).join('')||'<tr><td colspan="3">No active branches found.</td></tr>';
 }
 async function b2cSetB2bAutomation(branchId,enabled){
+ const role=String(profile?.role||'').trim().toLowerCase();
+ if(!['admin','management'].includes(role)){await b2cLoadB2bAutomationSettings();return;}
  const msg=$('b2cB2bAutomationMessage');if(msg)msg.textContent='Saving setting…';
  const {error}=await db.from('b2c_b2b_automation_settings').upsert({branch_id:branchId,enabled,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:'branch_id'});
  if(error){if(msg)msg.textContent='Could not update setting: '+error.message;await b2cLoadB2bAutomationSettings();return;}
