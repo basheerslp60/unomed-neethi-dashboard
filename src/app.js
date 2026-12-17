@@ -143,7 +143,6 @@ document.querySelectorAll('.nav-button[data-target]').forEach(button => {
     if (button.dataset.target === 'b2bSection') void loadB2BModule();
     if (button.dataset.target === 'b2cSection') void loadB2CModule();
     if (button.dataset.target === 'technicalOperationsSection') void loadTechnicalOperations();
-    if (button.dataset.target === 'managementReportSection') void loadTechnicalOperations();
     if (button.dataset.target === 'broadcastStudioSection') void loadBroadcastStudio();
     if (button.dataset.target === 'complaintSection') void loadComplaints();
   });
