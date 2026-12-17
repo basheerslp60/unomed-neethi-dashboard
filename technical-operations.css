@@ -167,3 +167,101 @@
 .b2c-tat-expanded-row[hidden]{display:none!important}
 @media(max-width:1000px){.b2c-tat-expanded-grid{grid-template-columns:1fr}.b2c-tat-expanded-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.b2c-tat-expanded-summary{grid-template-columns:1fr 1fr}.b2c-tat-expanded-summary strong{font-size:14px}.b2c-tat-stage-event-meta{margin-left:0}.b2c-tat-stage-event-range{margin-left:0}.b2c-tat-expanded-grid section{padding:13px}}
+
+/* B2C TAT premium compact timeline refinement */
+.b2c-tat-expanded-grid{grid-template-columns:minmax(0,1.16fr) minmax(285px,.84fr);gap:10px;align-items:start}
+.b2c-tat-expanded-grid section{padding:12px;border-radius:13px;box-shadow:0 4px 14px rgba(18,48,77,.045)}
+.b2c-tat-panel-heading{gap:9px;padding-bottom:8px;margin-bottom:9px}
+.b2c-tat-panel-heading>span{width:30px;height:30px;min-width:30px;border-radius:9px;font-size:11px}
+.b2c-tat-panel-heading h4{font-size:14px;line-height:1.25;margin:0 0 3px}
+.b2c-tat-panel-heading p{font-size:11px;line-height:1.35;margin:0}
+.b2c-tat-stage-event-list,.b2c-tat-audit-list{display:flex;flex-direction:column;gap:7px}
+.b2c-tat-stage-event-card{padding:9px 10px;border-radius:10px;box-shadow:none}
+.b2c-tat-stage-event-top{gap:8px;margin-bottom:6px}
+.b2c-tat-step-index{width:25px;height:25px;min-width:25px;font-size:11px}
+.b2c-tat-stage-event-title b{font-size:12px;line-height:1.25}
+.b2c-tat-stage-event-title small{font-size:10px;margin-top:2px}
+.b2c-tat-duration-chip{padding:5px 8px;font-size:11px;line-height:1.2;border-radius:8px;white-space:nowrap}
+.b2c-tat-stage-event-meta{gap:7px;margin:0 0 6px 33px}
+.b2c-tat-stage-event-meta>span{padding:6px 8px;border-radius:7px;min-width:0}
+.b2c-tat-stage-event-meta small{font-size:8px;letter-spacing:.07em;margin-bottom:2px}
+.b2c-tat-stage-event-meta b{font-size:10.5px;line-height:1.25;overflow-wrap:anywhere}
+.b2c-tat-stage-event-range{gap:7px;margin-left:33px;font-size:9px}
+.b2c-tat-range-line{height:2px}
+.b2c-tat-audit-event-card{padding:8px 9px 8px 11px;gap:8px;border-radius:9px}
+.b2c-tat-audit-event-card b{font-size:11px;line-height:1.3}
+.b2c-tat-audit-event-card small,.b2c-tat-audit-event-card p,.b2c-tat-audit-event-card em{font-size:10px;line-height:1.35}
+.b2c-tat-audit-event-card p{gap:5px;margin:4px 0 2px;flex-wrap:wrap}
+.b2c-tat-audit-dot{width:8px;height:8px;min-width:8px;margin-top:4px}
+.b2c-tat-expanded-summary{gap:8px;margin-bottom:10px}
+.b2c-tat-expanded-summary>div{padding:9px 10px;border-radius:9px}
+.b2c-tat-expanded-summary small{font-size:8px;letter-spacing:.06em}
+.b2c-tat-expanded-summary strong{font-size:14px;line-height:1.25}
+@media(max-width:1000px){.b2c-tat-expanded-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.b2c-tat-expanded-grid section{padding:10px}.b2c-tat-stage-event-meta{grid-template-columns:1fr 1fr;margin-left:0}.b2c-tat-stage-event-range{margin-left:0}.b2c-tat-expanded-summary{grid-template-columns:1fr 1fr}}
+
+
+/* FINAL FIX: prevent expanded patient detail panels from clipping horizontally */
+.b2c-tat-expanded-row,
+.b2c-tat-expanded-row > td {
+  width:100% !important;
+  max-width:100% !important;
+  box-sizing:border-box !important;
+}
+.b2c-tat-expanded-row > td {
+  overflow:hidden !important;
+  padding:12px !important;
+}
+.b2c-tat-expanded-grid {
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+  gap:12px !important;
+  width:100% !important;
+  max-width:100% !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+  align-items:start !important;
+}
+.b2c-tat-expanded-grid > section {
+  display:block !important;
+  width:100% !important;
+  min-width:0 !important;
+  max-width:100% !important;
+  box-sizing:border-box !important;
+  overflow:hidden !important;
+}
+.b2c-tat-stage-event-card,
+.b2c-tat-audit-event-card,
+.b2c-tat-stage-event-meta,
+.b2c-tat-stage-event-top,
+.b2c-tat-stage-event-range {
+  min-width:0 !important;
+  max-width:100% !important;
+  box-sizing:border-box !important;
+}
+.b2c-tat-stage-event-meta {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+}
+.b2c-tat-stage-event-meta > span {
+  min-width:0 !important;
+  overflow-wrap:anywhere !important;
+}
+.b2c-tat-panel-heading > div,
+.b2c-tat-stage-event-title {
+  min-width:0 !important;
+}
+.b2c-tat-audit-event-card {
+  width:100% !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+}
+@media (max-width: 1050px) {
+  .b2c-tat-expanded-grid {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+}
+@media (max-width: 600px) {
+  .b2c-tat-expanded-row > td { padding:8px !important; }
+  .b2c-tat-expanded-grid { gap:9px !important; }
+  .b2c-tat-stage-event-meta { grid-template-columns:minmax(0,1fr) !important; }
+}
