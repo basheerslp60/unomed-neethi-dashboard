@@ -393,3 +393,26 @@
 .b2c-tat-audit-list{padding-top:8px}
 @media(max-width:1050px){.b2c-tat-handover-row{grid-template-columns:minmax(140px,1fr) minmax(120px,1fr) 16px minmax(120px,1fr);}.b2c-tat-handover-metrics{grid-column:2/-1;flex-direction:row;justify-content:space-between;align-items:center;padding-left:4px}}
 @media(max-width:680px){.b2c-tat-handover-row{grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:8px}.b2c-tat-handover-stage{grid-column:1/-1}.b2c-tat-handover-person{min-height:36px}.b2c-tat-handover-arrow{display:none}.b2c-tat-handover-metrics{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}.b2c-tat-handover-legend{flex-wrap:wrap}.b2c-tat-handover-legend .muted{width:100%;margin-left:0}}
+
+
+/* B2C TAT compact handover journey: show elapsed stage time in every row */
+.b2c-tat-expanded-grid{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+.b2c-tat-expanded-grid .b2c-tat-stage-panel{padding:9px 10px!important;border-radius:10px!important}
+.b2c-tat-panel-heading{padding:0 0 7px!important;margin:0 0 7px!important}
+.b2c-tat-panel-heading p{margin:2px 0 0!important;font-size:10px!important}
+.b2c-tat-handover-legend{display:none!important}
+.b2c-tat-stage-event-list{gap:3px!important}
+.b2c-tat-handover-row{grid-template-columns:minmax(210px,1.05fr) minmax(150px,.85fr) 14px minmax(150px,.85fr)!important;gap:6px!important;padding:5px 7px!important;margin:0!important;border-radius:7px!important;min-height:42px!important}
+.b2c-tat-handover-stage{gap:6px!important}
+.b2c-tat-handover-stage>span{flex-basis:21px!important;height:21px!important;border-radius:6px!important;font-size:9px!important}
+.b2c-tat-stage-copy{gap:2px!important;width:100%;}
+.b2c-tat-stage-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.b2c-tat-handover-stage b{font-size:10px!important}
+.b2c-tat-handover-stage small{font-size:8px!important;line-height:1.15!important}
+.b2c-tat-stage-duration{flex:0 0 auto;padding:2px 5px;border-radius:5px;background:#e8f5f2;color:#087b70;font-size:9px;white-space:nowrap}
+.b2c-tat-handover-person{min-height:28px!important;padding:4px 6px!important;gap:2px!important;border-radius:6px!important}
+.b2c-tat-handover-person small{font-size:7px!important;letter-spacing:.035em!important}
+.b2c-tat-handover-person b{font-size:9px!important;line-height:1.15!important}
+.b2c-tat-handover-arrow{font-size:13px!important}
+.b2c-tat-expanded-row>td{padding:7px!important}
+@media(max-width:900px){.b2c-tat-handover-row{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr)!important}.b2c-tat-handover-stage{grid-column:1/-1}.b2c-tat-handover-arrow{grid-column:2;grid-row:2}.b2c-tat-handover-person:first-of-type{grid-column:1;grid-row:2}.b2c-tat-handover-person.receiver{grid-column:3;grid-row:2}}
