@@ -116,3 +116,54 @@
 .b2c-tat-patient-link{appearance:none;border:0;background:transparent;color:#155e9a;font:inherit;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;padding:3px 0;cursor:pointer}
 .b2c-tat-patient-link:hover{color:#0b416f}
 .b2c-tat-patient-link:focus-visible{outline:2px solid #0b7f8c;outline-offset:3px;border-radius:4px}
+
+/* Premium, readable B2C patient journey and passkey accountability timeline */
+.b2c-tat-expanded-row>td{padding:18px!important;background:linear-gradient(135deg,#f3f8fc,#f8fbfe)!important}
+.b2c-tat-expanded-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.b2c-tat-expanded-summary>div{padding:13px 15px;border:1px solid #dce7f0;border-radius:13px;background:#fff;box-shadow:0 4px 14px rgba(24,55,82,.045)}
+.b2c-tat-expanded-summary small{display:block;color:#71859a;font-size:9px;font-weight:850;letter-spacing:.09em;text-transform:uppercase}
+.b2c-tat-expanded-summary strong{display:block;margin-top:6px;color:#173b59;font-size:17px;font-variant-numeric:tabular-nums}
+.b2c-tat-expanded-summary strong.is-late{color:#b64035}
+.b2c-tat-expanded-grid{grid-template-columns:minmax(0,1.12fr) minmax(320px,.88fr);align-items:start;gap:14px}
+.b2c-tat-expanded-grid section{padding:18px;border-color:#dce6ef;border-radius:16px;box-shadow:0 6px 20px rgba(21,49,75,.045)}
+.b2c-tat-panel-heading{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #eaf0f5}
+.b2c-tat-panel-heading>span{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:9px;background:#e8f4f7;color:#087d88;font-size:11px;font-weight:900}
+.b2c-tat-panel-heading h4{margin:0!important;font-size:15px!important;color:#173b59!important}
+.b2c-tat-panel-heading p{margin:4px 0 0;color:#77899a;font-size:11px;line-height:1.45}
+.b2c-tat-stage-event-list{display:grid;gap:9px}
+.b2c-tat-stage-event-card{position:relative;padding:12px 13px 11px 15px;border:1px solid #e5edf4;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
+.b2c-tat-stage-event-card:hover{border-color:#b9d5e3;box-shadow:0 5px 16px rgba(22,61,89,.07)}
+.b2c-tat-stage-event-top{display:flex;align-items:center;gap:10px}
+.b2c-tat-step-index{display:grid;place-items:center;flex:0 0 27px;height:27px;border-radius:50%;background:#edf5fa;color:#2a6685;font-size:11px;font-weight:850}
+.b2c-tat-stage-event-title{min-width:0;flex:1}
+.b2c-tat-stage-event-title>b{display:block;color:#203f58;font-size:12px}
+.b2c-tat-stage-event-title>small{display:block;margin-top:3px;color:#8292a1;font-size:10px}
+.b2c-tat-duration-chip{padding:5px 9px;border-radius:8px;background:#eaf6f4;color:#08796f;font-size:11px;font-weight:850;white-space:nowrap;font-variant-numeric:tabular-nums}
+.b2c-tat-stage-event-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 8px 37px}
+.b2c-tat-stage-event-meta>span{min-width:0;padding:7px 9px;border-radius:8px;background:#f7f9fb}
+.b2c-tat-stage-event-meta small{display:block;color:#8796a4;font-size:8px;font-weight:850;letter-spacing:.08em}
+.b2c-tat-stage-event-meta b{display:block;margin-top:3px;color:#38566d;font-size:10px;overflow-wrap:anywhere}
+.b2c-tat-stage-event-range{display:flex;align-items:center;gap:8px;margin-left:37px;color:#788a9b;font-size:9px;font-variant-numeric:tabular-nums}
+.b2c-tat-range-line{height:1px;flex:1;background:linear-gradient(90deg,#a9cbd7,#d9e5ed)}
+.b2c-tat-audit-list{position:relative;display:grid;gap:0;padding-left:7px}
+.b2c-tat-audit-list:before{position:absolute;top:12px;bottom:16px;left:13px;width:2px;background:#dce9ef;content:""}
+.b2c-tat-audit-event-card{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:0 0 15px}
+.b2c-tat-audit-event-card:last-child{padding-bottom:0}
+.b2c-tat-audit-dot{position:relative;z-index:1;width:12px;height:12px;margin-top:3px;border:3px solid #fff;border-radius:50%;background:#168b91;box-shadow:0 0 0 1px #9bcbd0}
+.b2c-tat-audit-event-card.is-registration .b2c-tat-audit-dot{background:#416fba;box-shadow:0 0 0 1px #adc2e5}
+.b2c-tat-audit-event-card>div{min-width:0;padding:0 0 11px;border-bottom:1px solid #edf1f5}
+.b2c-tat-audit-event-card:last-child>div{border-bottom:0}
+.b2c-tat-audit-event-card b{display:block;color:#28475f;font-size:11px;line-height:1.45}
+.b2c-tat-audit-event-card small{display:block;margin-top:3px;color:#8292a1;font-size:10px}
+.b2c-tat-audit-event-card p{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;margin:7px 0 4px}
+.b2c-tat-audit-event-card p strong{color:#087b75;font-size:11px}
+.b2c-tat-audit-event-card p span{color:#8292a1;font-size:9px}
+.b2c-tat-audit-event-card em{display:inline-block;padding:3px 7px;border-radius:6px;background:#f4f7fa;color:#718293;font-size:9px;font-style:normal}
+.b2c-tat-arrow{display:inline!important;color:#168b91!important}
+.b2c-tat-table-wrap{border:1px solid #e1eaf1;border-radius:13px;background:#fff}
+.b2c-tat-table-wrap table{min-width:1180px}
+.b2c-tat-table-wrap thead th{position:sticky;top:0;z-index:1}
+.b2c-tat-main-row td{vertical-align:middle}
+.b2c-tat-expanded-row[hidden]{display:none!important}
+@media(max-width:1000px){.b2c-tat-expanded-grid{grid-template-columns:1fr}.b2c-tat-expanded-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.b2c-tat-expanded-summary{grid-template-columns:1fr 1fr}.b2c-tat-expanded-summary strong{font-size:14px}.b2c-tat-stage-event-meta{margin-left:0}.b2c-tat-stage-event-range{margin-left:0}.b2c-tat-expanded-grid section{padding:13px}}
