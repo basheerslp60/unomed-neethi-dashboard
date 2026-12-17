@@ -112,3 +112,7 @@
 .b2c-tat-kpi.is-clickable{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;outline-offset:3px}
 .b2c-tat-kpi.is-clickable:hover,.b2c-tat-kpi.is-clickable:focus-visible{transform:translateY(-2px);box-shadow:0 8px 24px rgba(17,48,79,.13);border-color:#d04a45}
 .b2c-tat-kpi.is-clickable span{color:#b94b40}
+/* Management B2C TAT patient drill-down */
+.b2c-tat-patient-link{appearance:none;border:0;background:transparent;color:#155e9a;font:inherit;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;padding:3px 0;cursor:pointer}
+.b2c-tat-patient-link:hover{color:#0b416f}
+.b2c-tat-patient-link:focus-visible{outline:2px solid #0b7f8c;outline-offset:3px;border-radius:4px}
