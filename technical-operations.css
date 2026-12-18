@@ -483,3 +483,126 @@ body.b2c-tat-modal-open{overflow:hidden!important}
 .b2c-tat-expand{white-space:nowrap!important;min-width:112px}
 @media(max-width:1050px){.b2c-tat-report-content .b2c-tat-expanded-grid{grid-template-columns:1fr!important}.b2c-tat-report-content .b2c-tat-expanded-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:700px){.b2c-tat-report-modal{padding:5px}.b2c-tat-report-window{width:100%;height:98vh;border-radius:12px}.b2c-tat-report-header{padding:12px}.b2c-tat-report-header h2{font-size:17px}.b2c-tat-report-header p{font-size:11px}.b2c-tat-report-content{padding:9px}.b2c-tat-report-content .b2c-tat-handover-row{grid-template-columns:minmax(0,1fr)!important;gap:6px!important}.b2c-tat-report-content .b2c-tat-handover-stage,.b2c-tat-report-content .b2c-tat-handover-person,.b2c-tat-report-content .b2c-tat-handover-person.receiver{grid-column:1!important;grid-row:auto!important}.b2c-tat-report-content .b2c-tat-handover-arrow{display:none!important}}
+
+
+/* Management B2C TAT: employee accountability and export readability */
+.b2c-tat-employee-id{
+  display:block;
+  margin-top:2px;
+  font-size:10px;
+  line-height:1.25;
+  color:#64748b;
+  font-weight:600;
+}
+.b2c-tat-employee-time-panel{
+  margin-top:10px;
+  padding:12px 14px;
+  border:1px solid #dce7f1;
+  border-radius:12px;
+  background:linear-gradient(135deg,#fff 0%,#f7fafc 100%);
+  min-width:0;
+}
+.b2c-tat-employee-time-list{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(205px,1fr));
+  gap:7px;
+}
+.b2c-tat-employee-time-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:2px 8px;
+  padding:8px 10px;
+  border:1px solid #e4ebf2;
+  border-radius:9px;
+  background:#fff;
+  min-width:0;
+}
+.b2c-tat-employee-time-row strong{
+  font-size:12px;
+  color:#173653;
+  overflow-wrap:anywhere;
+}
+.b2c-tat-employee-time-row span,
+.b2c-tat-employee-time-row small{
+  font-size:10px;
+  color:#718096;
+}
+.b2c-tat-employee-time-row b{
+  grid-column:2;
+  grid-row:1 / span 2;
+  color:#087f70;
+  background:#e7f6f1;
+  border-radius:7px;
+  padding:5px 7px;
+  font-size:12px;
+  white-space:nowrap;
+}
+.b2c-tat-data-note{
+  display:block;
+  margin-top:8px;
+  color:#64748b;
+  font-size:10px;
+  line-height:1.4;
+}
+.b2c-tat-handover-person .b2c-tat-employee-id{
+  font-size:9px;
+}
+.b2c-tat-handover-row{
+  min-width:0;
+}
+.b2c-tat-handover-stage,
+.b2c-tat-handover-person{
+  min-width:0;
+}
+@media(max-width:760px){
+  .b2c-tat-employee-time-list{grid-template-columns:1fr}
+}
+
+
+.b2c-tat-longest-stage{
+  display:block;
+  margin-top:4px;
+  color:#64748b;
+  font-size:10px;
+  font-weight:700;
+}
+.b2c-tat-report-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.b2c-tat-print{
+  white-space:nowrap;
+}
+@media print{
+  body.b2c-tat-modal-open > *:not(.b2c-tat-report-modal){display:none !important}
+  .b2c-tat-report-backdrop,
+  .b2c-tat-report-close,
+  .b2c-tat-print{display:none !important}
+  .b2c-tat-report-modal{
+    position:static !important;
+    display:block !important;
+    overflow:visible !important;
+    background:#fff !important;
+  }
+  .b2c-tat-report-window{
+    width:100% !important;
+    max-width:none !important;
+    max-height:none !important;
+    height:auto !important;
+    overflow:visible !important;
+    box-shadow:none !important;
+    border:0 !important;
+  }
+  .b2c-tat-report-content{
+    overflow:visible !important;
+    max-height:none !important;
+  }
+  .b2c-tat-expanded-row,
+  .b2c-tat-stage-panel,
+  .b2c-tat-audit-panel,
+  .b2c-tat-employee-time-panel{
+    break-inside:avoid;
+  }
+}
