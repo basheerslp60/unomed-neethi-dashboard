@@ -793,17 +793,23 @@ body.b2c-tat-modal-open{overflow:hidden!important}
   .b2c-tat-page-controls{width:100%;justify-content:space-between;flex-wrap:wrap}
 }
 
-
-/* B2C management drill-down: compact 8-column table and fixed-width pagination */
-.b2c-tat-modern-list{overflow-x:hidden!important;overflow-y:visible!important}
-.b2c-tat-modern-list table{min-width:0!important;width:100%!important;table-layout:fixed!important;white-space:normal!important}
-.b2c-tat-modern-list thead th{padding:10px 8px!important;font-size:10px!important;line-height:1.2!important}
-.b2c-tat-modern-list tbody td{padding:9px 8px!important;font-size:12px!important;line-height:1.3!important;white-space:normal!important;vertical-align:middle!important}
-.b2c-tat-modern-list tbody tr.b2c-tat-main-row{height:auto!important;min-height:0!important}
-.b2c-tat-modern-list .b2c-tat-reg-cell>span{font-size:10px!important;white-space:nowrap}
-.b2c-tat-modern-list .b2c-tat-patient-link{font-size:12px!important;margin-top:2px!important}
-.b2c-tat-modern-list .b2c-tat-total-time,.b2c-tat-modern-list .b2c-tat-hold-time{font-size:12px!important}
-.b2c-tat-modern-list .b2c-tat-centre-sub{font-size:10px!important}
-.b2c-tat-modern-list .b2c-tat-expand{font-size:10px!important;padding:7px 9px!important;min-width:0!important}
-.b2c-tat-pagination{min-height:44px}
-@media(max-width:1100px){.b2c-tat-modern-list thead th{font-size:9px!important;padding:8px 5px!important}.b2c-tat-modern-list tbody td{font-size:10px!important;padding:8px 5px!important}}
+/* Compact 8-column B2C accountability table: keep report action visible. */
+.b2c-tat-reg-patient{display:flex;flex-direction:column;gap:5px;min-width:0}
+.b2c-tat-reg-patient>strong{font-size:11px;color:#647789;white-space:nowrap}
+.b2c-tat-branch-centre{font-weight:700;color:#263f55}
+.b2c-tat-centre-sub{display:block;margin-top:4px;color:#7b8b99;font-size:10px;line-height:1.35}
+.b2c-tat-within-pill{display:inline-flex;padding:5px 9px;border-radius:20px;background:#e8f6ee;color:#16714b;font-size:10px;font-weight:800;white-space:nowrap}
+.b2c-tat-open-report{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:104px;padding:8px 11px;border-radius:9px;background:#123e56;color:#fff;border:1px solid #123e56;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}
+.b2c-tat-open-report:hover{background:#0b6570;border-color:#0b6570;color:#fff}
+.b2c-tat-open-report span{font-size:13px;line-height:1}
+.b2c-tat-detail-card .b2c-tat-table-wrap table{width:100%;table-layout:fixed}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(1){width:17%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(2){width:12%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(3){width:17%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(4){width:11%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(5){width:10%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(6){width:10%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(7){width:13%}
+.b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(8){width:10%}
+.b2c-tat-detail-card .b2c-tat-table-wrap td{padding:11px 9px;overflow-wrap:anywhere}
+@media(max-width:1100px){.b2c-tat-detail-card .b2c-tat-table-wrap{overflow-x:auto}.b2c-tat-detail-card .b2c-tat-table-wrap table{min-width:900px}}
