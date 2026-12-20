@@ -19,3 +19,10 @@
 .b2c-edit-note{font-size:13px;color:#657b96}
 .b2c-edit-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 @media(max-width:700px){.b2c-edit-grid{grid-template-columns:1fr}.b2c-edit-grid .wide{grid-column:auto}}
+
+/* V11: compact read-only internal outsourcing lifecycle */
+.b2c-internal-mirror-details{margin-top:7px;font-size:11px;max-width:340px;color:var(--muted,#63788a)}
+.b2c-internal-mirror-details summary{cursor:pointer;font-weight:700;color:var(--primary,#176b75)}
+.b2c-internal-mirror-details ol{margin:7px 0 4px 17px;padding:0}
+.b2c-internal-mirror-details li{margin:5px 0;line-height:1.45}
+.b2c-thyro-tat-wrap{min-width:145px}
