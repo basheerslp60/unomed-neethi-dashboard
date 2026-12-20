@@ -445,7 +445,79 @@ document.querySelectorAll('.nav-button').forEach(button => {
   $('activityDate').value = today;
 }
 
-function loggedOut() { user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
+// ---------------- Session inactivity protection ----------------
+// Log out after 60 minutes without genuine user interaction. Background
+// polling/API responses do not reset this timer, so an unattended tab cannot
+// remain active just because the dashboard is refreshing itself.
+const PORTAL_IDLE_LIMIT_MS = 60 * 60 * 1000;
+const PORTAL_IDLE_WARNING_MS = 5 * 60 * 1000;
+let portalIdleTimer = null, portalIdleCountdown = null, portalIdleDeadline = 0;
+let portalIdleLastPointerMove = 0, portalIdleWarning = null;
+function ensurePortalIdleWarning() {
+  if (portalIdleWarning) return portalIdleWarning;
+  const panel=document.createElement('div');
+  panel.id='portalIdleWarning';
+  panel.setAttribute('role','alertdialog');
+  panel.setAttribute('aria-modal','true');
+  panel.setAttribute('aria-labelledby','portalIdleTitle');
+  panel.style.cssText='position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,18,32,.58);';
+  panel.innerHTML=`<div style="width:min(440px,100%);padding:24px;border-radius:18px;background:#fff;color:#172033;box-shadow:0 22px 70px rgba(0,0,0,.25);font-family:inherit"><div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#b45309">SESSION SECURITY</div><h2 id="portalIdleTitle" style="margin:8px 0;font-size:22px">Are you still working?</h2><p style="margin:0 0 12px;color:#526071;line-height:1.5">You have been inactive. For security, you will be logged out in <strong id="portalIdleCountdown">05:00</strong>.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="portalIdleStay" style="border:0;border-radius:10px;padding:11px 18px;background:#087a55;color:white;font-weight:700;cursor:pointer">Stay logged in</button><button type="button" id="portalIdleLogout" style="border:1px solid #d6dce5;border-radius:10px;padding:11px 18px;background:white;color:#263244;font-weight:600;cursor:pointer">Log out now</button></div></div>`;
+  document.body.appendChild(panel);
+  panel.querySelector('#portalIdleStay').addEventListener('click',resetPortalIdleTimer);
+  panel.querySelector('#portalIdleLogout').addEventListener('click',()=>void portalIdleLogout('manual'));
+  portalIdleWarning=panel;
+  return panel;
+}
+function hidePortalIdleWarning(){
+  if(portalIdleWarning)portalIdleWarning.style.display='none';
+  if(portalIdleCountdown){clearInterval(portalIdleCountdown);portalIdleCountdown=null;}
+}
+function resetPortalIdleTimer(){
+  if(!user)return;
+  if(portalIdleTimer)clearTimeout(portalIdleTimer);
+  hidePortalIdleWarning();
+  portalIdleDeadline=Date.now()+PORTAL_IDLE_LIMIT_MS;
+  portalIdleTimer=setTimeout(showPortalIdleWarning,PORTAL_IDLE_LIMIT_MS-PORTAL_IDLE_WARNING_MS);
+}
+function showPortalIdleWarning(){
+  if(!user)return;
+  const panel=ensurePortalIdleWarning();
+  portalIdleDeadline=Date.now()+PORTAL_IDLE_WARNING_MS;
+  panel.style.display='flex';
+  const update=()=>{
+    const remaining=Math.max(0,portalIdleDeadline-Date.now());
+    const minutes=String(Math.floor(remaining/60000)).padStart(2,'0');
+    const seconds=String(Math.floor((remaining%60000)/1000)).padStart(2,'0');
+    const label=panel.querySelector('#portalIdleCountdown');if(label)label.textContent=`${minutes}:${seconds}`;
+    if(remaining<=0){clearInterval(portalIdleCountdown);portalIdleCountdown=null;void portalIdleLogout('idle');}
+  };
+  update();
+  if(portalIdleCountdown)clearInterval(portalIdleCountdown);
+  portalIdleCountdown=setInterval(update,1000);
+}
+async function portalIdleLogout(reason='idle'){
+  if(portalIdleTimer)clearTimeout(portalIdleTimer);
+  if(portalIdleCountdown)clearInterval(portalIdleCountdown);
+  portalIdleTimer=null;portalIdleCountdown=null;hidePortalIdleWarning();
+  if(reason==='idle')msg('loginMsg','You were logged out after 60 minutes of inactivity. Please sign in again.');
+  if(db)await db.auth.signOut();
+}
+function startPortalInactivityTracking(){
+  resetPortalIdleTimer();
+  if(document.documentElement.dataset.portalIdleTracking==='1')return;
+  document.documentElement.dataset.portalIdleTracking='1';
+  const activity=()=>{if(user)resetPortalIdleTimer();};
+  ['pointerdown','keydown','touchstart','wheel','scroll'].forEach(type=>document.addEventListener(type,activity,{passive:true,capture:true}));
+  document.addEventListener('pointermove',()=>{const now=Date.now();if(now-portalIdleLastPointerMove>15000){portalIdleLastPointerMove=now;activity();}},{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user&&portalIdleDeadline&&Date.now()>=portalIdleDeadline)void portalIdleLogout('idle');});
+}
+function stopPortalInactivityTracking(){
+  if(portalIdleTimer)clearTimeout(portalIdleTimer);
+  if(portalIdleCountdown)clearInterval(portalIdleCountdown);
+  portalIdleTimer=null;portalIdleCountdown=null;portalIdleDeadline=0;hidePortalIdleWarning();
+}
+
+function loggedOut() { stopPortalInactivityTracking(); user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
 
 async function load(u) {
   if (!db || !u) return;
@@ -518,6 +590,7 @@ async function load(u) {
     updatePortalBranchVisibility();
   }
   show('login',false); show('app',true); show('userTools',true);
+  startPortalInactivityTracking();
   if (String(p.role||'').toLowerCase()==='collection_staff') {
     document.querySelectorAll('.nav-button[data-target]').forEach(btn=>btn.classList.toggle('hidden',btn.dataset.target!=='collectionStaffSection'));
     document.querySelector('.collection-staff-nav')?.classList.remove('hidden');
