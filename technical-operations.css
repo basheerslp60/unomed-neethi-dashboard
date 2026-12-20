@@ -905,3 +905,17 @@ body.b2c-tat-modal-open{overflow:hidden!important}
     padding:9px!important;white-space:normal!important;
   }
 }
+
+
+/* B2C workflow action buttons: colour-coded by next stage */
+#techopsTatPanel .techops-stage-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:9px 14px;border:0;border-radius:11px;color:#fff;font-size:12px;font-weight:800;letter-spacing:.01em;box-shadow:0 3px 8px rgba(15,45,70,.12);transition:transform .16s ease,filter .16s ease,box-shadow .16s ease;cursor:pointer;white-space:nowrap}
+#techopsTatPanel .techops-stage-action::after{content:'›';font-size:17px;line-height:10px;opacity:.9}
+#techopsTatPanel .techops-stage-action:hover{filter:brightness(.94);transform:translateY(-1px);box-shadow:0 5px 12px rgba(15,45,70,.18)}
+#techopsTatPanel .techops-stage-action:focus-visible{outline:3px solid rgba(14,116,144,.28);outline-offset:2px}
+#techopsTatPanel .techops-stage-action:disabled{opacity:.55;cursor:wait;transform:none}
+#techopsTatPanel .techops-stage-action-sample_collected,#techopsTatPanel .techops-stage-action-sample_accepted{background:#087eae}
+#techopsTatPanel .techops-stage-action-processing{background:#d97706}
+#techopsTatPanel .techops-stage-action-processing_completed,#techopsTatPanel .techops-stage-action-result_entry{background:#16845b}
+#techopsTatPanel .techops-stage-action-technical_verification{background:#7054b5}
+#techopsTatPanel .techops-stage-action-report_ready,#techopsTatPanel .techops-stage-action-delivered{background:#087f82}
+@media(max-width:700px){#techopsTatPanel .techops-stage-action{min-height:40px;padding:9px 11px;white-space:normal;text-align:center}}
