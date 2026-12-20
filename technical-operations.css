@@ -813,3 +813,68 @@ body.b2c-tat-modal-open{overflow:hidden!important}
 .b2c-tat-detail-card .b2c-tat-table-wrap th:nth-child(8){width:10%}
 .b2c-tat-detail-card .b2c-tat-table-wrap td{padding:11px 9px;overflow-wrap:anywhere}
 @media(max-width:1100px){.b2c-tat-detail-card .b2c-tat-table-wrap{overflow-x:auto}.b2c-tat-detail-card .b2c-tat-table-wrap table{min-width:900px}}
+
+
+/* B2C accountability PDF: override the global financial-report print visibility rules. */
+@media print{
+  @page{size:auto;margin:12mm}
+  html,body{height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important}
+  body.b2c-tat-modal-open{overflow:visible!important}
+  body.b2c-tat-modal-open .b2c-tat-report-modal,
+  body.b2c-tat-modal-open .b2c-tat-report-modal *{
+    visibility:visible!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-report-modal{
+    position:static!important;
+    display:block!important;
+    inset:auto!important;
+    width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    padding:0!important;
+    margin:0!important;
+    background:#fff!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-report-window{
+    position:static!important;
+    display:block!important;
+    width:100%!important;
+    max-width:none!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    border:0!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    background:#fff!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-report-content{
+    display:block!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    padding:8px 0!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-expanded-grid{
+    grid-template-columns:1fr!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-expanded-summary{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-audit-details{
+    display:block!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-audit-details:not([open]) > *:not(summary){
+    display:block!important;
+  }
+  body.b2c-tat-modal-open .b2c-tat-report-header{
+    break-after:avoid-page;
+  }
+  body.b2c-tat-modal-open .b2c-tat-expanded-row,
+  body.b2c-tat-modal-open .b2c-tat-stage-panel,
+  body.b2c-tat-modal-open .b2c-tat-audit-panel,
+  body.b2c-tat-modal-open .b2c-tat-employee-time-panel,
+  body.b2c-tat-modal-open .b2c-tat-audit-event-card{
+    break-inside:avoid;
+  }
+}
