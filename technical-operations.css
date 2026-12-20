@@ -878,3 +878,30 @@ body.b2c-tat-modal-open{overflow:hidden!important}
     break-inside:avoid;
   }
 }
+
+
+/* Print only the origin-branch comparison card from B2C management analytics. */
+@media print{
+  body.b2c-branch-print-open *{visibility:hidden!important}
+  body.b2c-branch-print-open #techopsB2cTatBranchCard,
+  body.b2c-branch-print-open #techopsB2cTatBranchCard *{visibility:visible!important}
+  body.b2c-branch-print-open #techopsB2cTatBranchCard{
+    position:absolute!important;left:0!important;top:0!important;
+    display:block!important;width:100%!important;max-width:none!important;
+    margin:0!important;padding:18px!important;box-sizing:border-box!important;
+    border:0!important;box-shadow:none!important;background:#fff!important;
+  }
+  body.b2c-branch-print-open #techopsB2cTatBranchPrint{display:none!important}
+  body.b2c-branch-print-open #techopsB2cTatBranchCard .b2c-tat-table-wrap{
+    display:block!important;max-height:none!important;height:auto!important;
+    overflow:visible!important;width:100%!important;
+  }
+  body.b2c-branch-print-open #techopsB2cTatBranchCard table{
+    width:100%!important;min-width:0!important;border-collapse:collapse!important;
+  }
+  body.b2c-branch-print-open #techopsB2cTatBranchCard th,
+  body.b2c-branch-print-open #techopsB2cTatBranchCard td{
+    color:#172b3f!important;background:#fff!important;border:1px solid #d8e0e8!important;
+    padding:9px!important;white-space:normal!important;
+  }
+}
