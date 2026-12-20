@@ -919,3 +919,10 @@ body.b2c-tat-modal-open{overflow:hidden!important}
 #techopsTatPanel .techops-stage-action-technical_verification{background:#7054b5}
 #techopsTatPanel .techops-stage-action-report_ready,#techopsTatPanel .techops-stage-action-delivered{background:#087f82}
 @media(max-width:700px){#techopsTatPanel .techops-stage-action{min-height:40px;padding:9px 11px;white-space:normal;text-align:center}}
+
+/* V11: compact read-only internal outsourcing lifecycle */
+.b2c-internal-mirror-details{margin-top:7px;font-size:11px;max-width:340px;color:var(--muted,#63788a)}
+.b2c-internal-mirror-details summary{cursor:pointer;font-weight:700;color:var(--primary,#176b75)}
+.b2c-internal-mirror-details ol{margin:7px 0 4px 17px;padding:0}
+.b2c-internal-mirror-details li{margin:5px 0;line-height:1.45}
+.b2c-thyro-tat-wrap{min-width:145px}
