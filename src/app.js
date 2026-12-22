@@ -62,6 +62,7 @@ function portalNavigate(targetId) {
   const button=document.querySelector(`.nav-button[data-target="${CSS.escape(targetId)}"]`);
   if(!button || button.classList.contains('hidden') || button.classList.contains('nav-hidden')) return false;
   setPortalView(targetId);
+  loadPortalViewModule(targetId);
   return true;
 }
 function renderPortalSearch(query='') {
@@ -133,19 +134,47 @@ function setPortalView(targetId) {
   content.scrollTop = 0;
   if (window.matchMedia('(max-width: 760px)').matches) { layout.classList.remove('sidebar-open'); $('mobileNavToggle')?.setAttribute('aria-expanded','false'); const icon=$('mobileNavToggle')?.querySelector('.mobile-nav-trigger-icon'); if(icon) icon.textContent='☰'; }
 }
+// First-open loading: one in-flight request per module and one initial load per login.
+// Explicit refresh buttons and successful write workflows continue calling the loaders directly.
+const portalModulesLoaded = new Set();
+const portalModuleLoads = new Map();
+function loadPortalModuleOnce(key, loader) {
+  if (portalModulesLoaded.has(key)) return Promise.resolve();
+  if (portalModuleLoads.has(key)) return portalModuleLoads.get(key);
+  const task = Promise.resolve().then(loader).then(() => { portalModulesLoaded.add(key); })
+    .catch(error => { console.error(`Unable to load ${key}:`, error); })
+    .finally(() => portalModuleLoads.delete(key));
+  portalModuleLoads.set(key, task);
+  return task;
+}
+function loadPortalViewModule(targetId) {
+  const loaders = {
+    inventorySection: ['inventory', loadInventoryModule],
+    instrumentSection: ['instruments', loadInstrumentModule],
+    b2bSection: ['b2b', loadB2BModule],
+    b2cSection: ['b2c', loadB2CModule],
+    technicalOperationsSection: ['technical-operations', loadTechnicalOperations],
+    managementReportSection: ['management-report', async () => { await loadTechnicalOperations(); await loadCorrectionReports(); }],
+    broadcastStudioSection: ['broadcast-studio', loadBroadcastStudio],
+    complaintSection: ['complaints', loadComplaints],
+    employeeSection: ['employees', loadEmployeeModule],
+    branchAnalyticsSection: ['branch-analytics', loadBranchAnalytics],
+    targetDashboardSection: ['target-dashboard', loadTargetDashboard],
+    managementExecutiveSection: ['management-executive', loadManagementExecutiveDashboard],
+    financialIntelligenceSection: ['financial-reports', async () => { await loadFinancialReports(); await loadFinancialManagementAnalysis(); }],
+    userAccessSection: ['portal-users', loadPortalUsers],
+    branchTargetAdminSection: ['branch-target-editor', loadBranchTargetEditor],
+    correctionReportsSection: ['correction-reports', loadCorrectionReports]
+  };
+  const entry = loaders[targetId];
+  if (entry) void loadPortalModuleOnce(entry[0], entry[1]);
+}
 document.querySelectorAll('.nav-button[data-target]').forEach(button => {
   button.addEventListener('click', () => {
     const target = $(button.dataset.target);
     if (!target || button.classList.contains('nav-hidden')) return;
     setPortalView(button.dataset.target);
-    if (button.dataset.target === 'inventorySection') void loadInventoryModule();
-    if (button.dataset.target === 'instrumentSection') void loadInstrumentModule();
-    if (button.dataset.target === 'b2bSection') void loadB2BModule();
-    if (button.dataset.target === 'b2cSection') void loadB2CModule();
-    if (button.dataset.target === 'technicalOperationsSection') void loadTechnicalOperations();
-    if (button.dataset.target === 'managementReportSection') void loadTechnicalOperations();
-    if (button.dataset.target === 'broadcastStudioSection') void loadBroadcastStudio();
-    if (button.dataset.target === 'complaintSection') void loadComplaints();
+    loadPortalViewModule(button.dataset.target);
   });
 });
 function setMobileNavigation(open) {
@@ -177,7 +206,7 @@ document.addEventListener('keydown', event => {
 document.querySelector('.nav-button[data-target="overviewTop"]')?.addEventListener('click',()=>{setTimeout(()=>void loadBroadcastDisplay(),100);});
 initPortalCommandBar();
 initBroadcastModule();
-window.setInterval(()=>{if(user)void loadBroadcastDisplay();},60000);
+// Broadcasts refresh on login and whenever Overview is opened; avoid a hidden-page poll.
 // Compact package selector. Hidden per-package inputs preserve the existing database write format.
 $('packageSelect').innerHTML = '<option value="">Choose a package</option>' + names.map((n,i) => `<option value="${i}">${esc(n)}</option>`).join('');
 $('packages').innerHTML = names.map((n,i) => `<input type="hidden" id="p${i}" value="0">`).join('') + '<p class="package-empty">No packages added yet. You can submit without package sales.</p>';
@@ -517,7 +546,7 @@ function stopPortalInactivityTracking(){
   portalIdleTimer=null;portalIdleCountdown=null;portalIdleDeadline=0;hidePortalIdleWarning();
 }
 
-function loggedOut() { stopPortalInactivityTracking(); user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
+function loggedOut() { stopPortalInactivityTracking(); portalModulesLoaded.clear(); portalModuleLoads.clear(); user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
 
 async function load(u) {
   if (!db || !u) return;
@@ -561,6 +590,7 @@ async function load(u) {
     branchId: p.branch_id,
     active: p.active
   });
+  portalModulesLoaded.clear(); portalModuleLoads.clear();
   profile=p; $('app').dataset.role = p.role;
   const automationPanel=$('b2cB2bAutomationPanel');
   if(automationPanel)automationPanel.classList.toggle('hidden',!['admin','management'].includes(String(p.role||'').trim().toLowerCase()));
@@ -615,39 +645,31 @@ async function load(u) {
   if (canManageBroadcast) populateBroadcastBranchOptions();
   void loadBroadcastDisplay();
   const canViewFinancial = ['admin','management'].includes(String(p.role||'').toLowerCase());
+  if(canViewFinancial){ $('financialBranch').innerHTML='<option value="">Select branch</option>'+branches.map(b=>`<option value="${esc(b.id)}">${esc(b.network)} — ${esc(b.branch_name)}</option>`).join(''); $('financialPeriod').value=today.slice(0,7); $('financialAnalysisTo').value=today.slice(0,7); $('financialAnalysisFrom').value=`${today.slice(0,4)}-01`; }
   show('financialIntelligenceSection',canViewFinancial);
   document.querySelector('.financial-nav')?.classList.toggle('hidden',!canViewFinancial);
   document.querySelector('.quick-financial')?.classList.toggle('hidden',!canViewFinancial);
   document.querySelector('[data-quick-target="branchAnalyticsSection"]')?.classList.toggle('hidden',p.role==='branch_staff');
   renderPortalNotifications();
-  if(canViewFinancial){ $('financialBranch').innerHTML='<option value="">Select branch</option>'+branches.map(b=>`<option value="${esc(b.id)}">${esc(b.network)} — ${esc(b.branch_name)}</option>`).join(''); $('financialPeriod').value=today.slice(0,7); $('financialAnalysisTo').value=today.slice(0,7); $('financialAnalysisFrom').value=`${today.slice(0,4)}-01`; await loadFinancialReports(); await loadFinancialManagementAnalysis(); }
   show('complianceSection',p.role!=='branch_staff');
   // User & Branch Access Management is visible only to the Super Admin.
   show('userAccessSection',p.role==='admin');
   show('branchTargetAdminSection',p.role==='admin');
-  if(p.role==='admin') await loadBranchTargetEditor();
   show('inventorySection', true);
-  await loadInventoryModule();
   show('b2bSection', true);
-  await loadB2BModule();
   const canViewTechOps=['admin','management','technical_head','branch_staff'].includes(String(p.role||'').toLowerCase());
   document.querySelector('.technical-nav')?.classList.toggle('hidden',!canViewTechOps);
   show('technicalOperationsSection',canViewTechOps);
-  if(canViewTechOps) await loadTechnicalOperations();
   $('title').textContent = p.role === 'branch_staff' ? (branches.find(x => x.id === p.branch_id)?.branch_name || 'Branch') + ' daily entry' : 'Management consolidated report';
   $('subtitle').textContent=p.role==='branch_staff'?'Submit sales for your assigned branch':'Targets and sales totals from reports permitted for your account';
   await loadReports();
   $('correctionDate').value='';
-  await loadCorrectionReports();
   refreshSidebarVisibility();
-  if (p.role === 'admin') await loadPortalUsers();
-  await loadEmployeeModule();
+  if (p.role === 'employee') { await loadEmployeeModule(); portalModulesLoaded.add('employees'); }
   // Make the Complaints section visible for every authenticated portal role.
   // It was previously left hidden, which also hid its sidebar navigation item.
   show('complaintSection', true);
   refreshSidebarVisibility();
-  void loadComplaints();
-  if (p.role !== 'branch_staff') { await loadBranchAnalytics(); await loadTargetDashboard(); await loadManagementExecutiveDashboard(); }
 }
 
 
@@ -2140,7 +2162,6 @@ async function saveInventoryItem(event){
 
   if(result.error){inventorySetMessage(result.error.message);return;}
   resetInventoryItemForm();
-  await loadInventoryModule();
   const syncMessage=mappingIdsToSync.length?` ${mappingIdsToSync.length} active test mapping(s) synchronised; custom quantities were preserved.`:'';
   const unitMessage=wasEditing&&oldItemPayload&&String(oldItemPayload.unit).toLowerCase()!==String(payload.unit).toLowerCase()?' Base-unit conversion completed; review branch-specific reagent mappings.':'';
   inventorySetMessage(wasEditing?`Inventory item updated successfully.${syncMessage}${unitMessage}`:'Inventory item added.',true);
@@ -4170,7 +4191,7 @@ async function createEmployeeLogin(emp){
  try{
   const result=await callAdminUserFunction({action:'employee_create',employee_id:emp.id,email,password});
   alert(`Login created for ${emp.full_name}.\nEmail: ${email}\nTemporary password: ${password}\nAsk the employee to sign in and change the password.`);
-  await loadEmployeeModule();
+  if (p.role === 'employee') { await loadEmployeeModule(); portalModulesLoaded.add('employees'); }
  }catch(err){alert(err.message||'Could not create employee login.');}
 }
 
