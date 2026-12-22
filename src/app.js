@@ -62,7 +62,6 @@ function portalNavigate(targetId) {
   const button=document.querySelector(`.nav-button[data-target="${CSS.escape(targetId)}"]`);
   if(!button || button.classList.contains('hidden') || button.classList.contains('nav-hidden')) return false;
   setPortalView(targetId);
-  loadPortalViewModule(targetId);
   return true;
 }
 function renderPortalSearch(query='') {
@@ -134,47 +133,19 @@ function setPortalView(targetId) {
   content.scrollTop = 0;
   if (window.matchMedia('(max-width: 760px)').matches) { layout.classList.remove('sidebar-open'); $('mobileNavToggle')?.setAttribute('aria-expanded','false'); const icon=$('mobileNavToggle')?.querySelector('.mobile-nav-trigger-icon'); if(icon) icon.textContent='☰'; }
 }
-// First-open loading: one in-flight request per module and one initial load per login.
-// Explicit refresh buttons and successful write workflows continue calling the loaders directly.
-const portalModulesLoaded = new Set();
-const portalModuleLoads = new Map();
-function loadPortalModuleOnce(key, loader) {
-  if (portalModulesLoaded.has(key)) return Promise.resolve();
-  if (portalModuleLoads.has(key)) return portalModuleLoads.get(key);
-  const task = Promise.resolve().then(loader).then(() => { portalModulesLoaded.add(key); })
-    .catch(error => { console.error(`Unable to load ${key}:`, error); })
-    .finally(() => portalModuleLoads.delete(key));
-  portalModuleLoads.set(key, task);
-  return task;
-}
-function loadPortalViewModule(targetId) {
-  const loaders = {
-    inventorySection: ['inventory', loadInventoryModule],
-    instrumentSection: ['instruments', loadInstrumentModule],
-    b2bSection: ['b2b', loadB2BModule],
-    b2cSection: ['b2c', loadB2CModule],
-    technicalOperationsSection: ['technical-operations', loadTechnicalOperations],
-    managementReportSection: ['management-report', async () => { await loadTechnicalOperations(); await loadCorrectionReports(); }],
-    broadcastStudioSection: ['broadcast-studio', loadBroadcastStudio],
-    complaintSection: ['complaints', loadComplaints],
-    employeeSection: ['employees', loadEmployeeModule],
-    branchAnalyticsSection: ['branch-analytics', loadBranchAnalytics],
-    targetDashboardSection: ['target-dashboard', loadTargetDashboard],
-    managementExecutiveSection: ['management-executive', loadManagementExecutiveDashboard],
-    financialIntelligenceSection: ['financial-reports', async () => { await loadFinancialReports(); await loadFinancialManagementAnalysis(); }],
-    userAccessSection: ['portal-users', loadPortalUsers],
-    branchTargetAdminSection: ['branch-target-editor', loadBranchTargetEditor],
-    correctionReportsSection: ['correction-reports', loadCorrectionReports]
-  };
-  const entry = loaders[targetId];
-  if (entry) void loadPortalModuleOnce(entry[0], entry[1]);
-}
 document.querySelectorAll('.nav-button[data-target]').forEach(button => {
   button.addEventListener('click', () => {
     const target = $(button.dataset.target);
     if (!target || button.classList.contains('nav-hidden')) return;
     setPortalView(button.dataset.target);
-    loadPortalViewModule(button.dataset.target);
+    if (button.dataset.target === 'inventorySection') void loadInventoryModule();
+    if (button.dataset.target === 'instrumentSection') void loadInstrumentModule();
+    if (button.dataset.target === 'b2bSection') void loadB2BModule();
+    if (button.dataset.target === 'b2cSection') void loadB2CModule();
+    if (button.dataset.target === 'technicalOperationsSection') void loadTechnicalOperations();
+    if (button.dataset.target === 'managementReportSection') void loadTechnicalOperations();
+    if (button.dataset.target === 'broadcastStudioSection') void loadBroadcastStudio();
+    if (button.dataset.target === 'complaintSection') void loadComplaints();
   });
 });
 function setMobileNavigation(open) {
@@ -206,7 +177,7 @@ document.addEventListener('keydown', event => {
 document.querySelector('.nav-button[data-target="overviewTop"]')?.addEventListener('click',()=>{setTimeout(()=>void loadBroadcastDisplay(),100);});
 initPortalCommandBar();
 initBroadcastModule();
-// Broadcasts refresh on login and whenever Overview is opened; avoid a hidden-page poll.
+window.setInterval(()=>{if(user)void loadBroadcastDisplay();},60000);
 // Compact package selector. Hidden per-package inputs preserve the existing database write format.
 $('packageSelect').innerHTML = '<option value="">Choose a package</option>' + names.map((n,i) => `<option value="${i}">${esc(n)}</option>`).join('');
 $('packages').innerHTML = names.map((n,i) => `<input type="hidden" id="p${i}" value="0">`).join('') + '<p class="package-empty">No packages added yet. You can submit without package sales.</p>';
@@ -546,7 +517,7 @@ function stopPortalInactivityTracking(){
   portalIdleTimer=null;portalIdleCountdown=null;portalIdleDeadline=0;hidePortalIdleWarning();
 }
 
-function loggedOut() { stopPortalInactivityTracking(); portalModulesLoaded.clear(); portalModuleLoads.clear(); user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
+function loggedOut() { stopPortalInactivityTracking(); user=null; profile=null; show('login',true); show('app',false); show('userTools',false); show('userAccessSection',false); }
 
 async function load(u) {
   if (!db || !u) return;
@@ -590,7 +561,6 @@ async function load(u) {
     branchId: p.branch_id,
     active: p.active
   });
-  portalModulesLoaded.clear(); portalModuleLoads.clear();
   profile=p; $('app').dataset.role = p.role;
   const automationPanel=$('b2cB2bAutomationPanel');
   if(automationPanel)automationPanel.classList.toggle('hidden',!['admin','management'].includes(String(p.role||'').trim().toLowerCase()));
@@ -645,31 +615,39 @@ async function load(u) {
   if (canManageBroadcast) populateBroadcastBranchOptions();
   void loadBroadcastDisplay();
   const canViewFinancial = ['admin','management'].includes(String(p.role||'').toLowerCase());
-  if(canViewFinancial){ $('financialBranch').innerHTML='<option value="">Select branch</option>'+branches.map(b=>`<option value="${esc(b.id)}">${esc(b.network)} — ${esc(b.branch_name)}</option>`).join(''); $('financialPeriod').value=today.slice(0,7); $('financialAnalysisTo').value=today.slice(0,7); $('financialAnalysisFrom').value=`${today.slice(0,4)}-01`; }
   show('financialIntelligenceSection',canViewFinancial);
   document.querySelector('.financial-nav')?.classList.toggle('hidden',!canViewFinancial);
   document.querySelector('.quick-financial')?.classList.toggle('hidden',!canViewFinancial);
   document.querySelector('[data-quick-target="branchAnalyticsSection"]')?.classList.toggle('hidden',p.role==='branch_staff');
   renderPortalNotifications();
+  if(canViewFinancial){ $('financialBranch').innerHTML='<option value="">Select branch</option>'+branches.map(b=>`<option value="${esc(b.id)}">${esc(b.network)} — ${esc(b.branch_name)}</option>`).join(''); $('financialPeriod').value=today.slice(0,7); $('financialAnalysisTo').value=today.slice(0,7); $('financialAnalysisFrom').value=`${today.slice(0,4)}-01`; await loadFinancialReports(); await loadFinancialManagementAnalysis(); }
   show('complianceSection',p.role!=='branch_staff');
   // User & Branch Access Management is visible only to the Super Admin.
   show('userAccessSection',p.role==='admin');
   show('branchTargetAdminSection',p.role==='admin');
+  if(p.role==='admin') await loadBranchTargetEditor();
   show('inventorySection', true);
+  await loadInventoryModule();
   show('b2bSection', true);
+  await loadB2BModule();
   const canViewTechOps=['admin','management','technical_head','branch_staff'].includes(String(p.role||'').toLowerCase());
   document.querySelector('.technical-nav')?.classList.toggle('hidden',!canViewTechOps);
   show('technicalOperationsSection',canViewTechOps);
+  if(canViewTechOps) await loadTechnicalOperations();
   $('title').textContent = p.role === 'branch_staff' ? (branches.find(x => x.id === p.branch_id)?.branch_name || 'Branch') + ' daily entry' : 'Management consolidated report';
   $('subtitle').textContent=p.role==='branch_staff'?'Submit sales for your assigned branch':'Targets and sales totals from reports permitted for your account';
   await loadReports();
   $('correctionDate').value='';
+  await loadCorrectionReports();
   refreshSidebarVisibility();
-  if (p.role === 'employee') { await loadEmployeeModule(); portalModulesLoaded.add('employees'); }
+  if (p.role === 'admin') await loadPortalUsers();
+  await loadEmployeeModule();
   // Make the Complaints section visible for every authenticated portal role.
   // It was previously left hidden, which also hid its sidebar navigation item.
   show('complaintSection', true);
   refreshSidebarVisibility();
+  void loadComplaints();
+  if (p.role !== 'branch_staff') { await loadBranchAnalytics(); await loadTargetDashboard(); await loadManagementExecutiveDashboard(); }
 }
 
 
@@ -1177,6 +1155,18 @@ function b2bFillTests(){const html='<option value="">Select test</option>'+b2bTe
 function b2bRenderSelectedTests(){const host=$('b2bSelectedTests');if(!host)return;const chosen=b2bSelectedTestIds.map(id=>b2bTestsCache.find(t=>Number(t.id)===Number(id))).filter(Boolean);host.innerHTML=chosen.length?chosen.map(t=>`<span class="b2b-test-chip">${esc(t.test_name)}<button type="button" data-b2b-remove-test="${t.id}" aria-label="Remove ${esc(t.test_name)}">×</button></span>`).join(''):'<span class="b2b-muted">No tests added yet.</span>';}
 function b2bShowRegistrationReview(){const chosen=b2bSelectedTestIds.map(id=>b2bTestsCache.find(t=>Number(t.id)===Number(id))).filter(Boolean);const sender=profile.role==='branch_staff'?branches.find(b=>Number(b.id)===Number(profile.branch_id)):branches.find(b=>Number(b.id)===Number($('b2bSender').value));const details=[['Registration date',$('b2bRequestDate').value],['Sending branch',sender?.branch_name||''],['Processing centre',b2bCentreName($('b2bCentre').value)],['Patient',$('b2bPatient').value.trim()],['Age',$('b2bPatientAge').value+' years'],['Sex',$('b2bPatientSex').value],['Patient ID',$('b2bPatientRef').value.trim()||'Not provided'],['Sample details',$('b2bSampleDetails').value.trim()||'—']];$('b2bReviewDetails').innerHTML='<dl class="b2b-review-grid">'+details.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')+'</dl><h5>Selected tests ('+chosen.length+')</h5><ol class="b2b-review-test-list">'+chosen.map(t=>`<li>${esc(t.test_name)}</li>`).join('')+'</ol>';show('b2bRegistrationReview',true);$('b2bConfirmRequest').focus();} 
 async function b2bSubmitRegistration(){const sender=profile.role==='branch_staff'?Number(profile.branch_id):Number($('b2bSender').value);const requestDate=$('b2bRequestDate')?.value||b2bLocalDate();b2bMsg('b2bRequestMsg','Submitting registration…',true);$('b2bConfirmRequest').disabled=true;const {error}=await db.rpc('b2b_create_sample_request_multi',{p_sender_branch_id:sender,p_processing_centre_id:Number($('b2bCentre').value),p_patient_name:$('b2bPatient').value.trim(),p_patient_ref:$('b2bPatientRef').value.trim()||null,p_test_ids:b2bSelectedTestIds.map(Number),p_sample_details:$('b2bSampleDetails').value.trim()||null,p_request_date:requestDate,p_patient_age:Number($('b2bPatientAge').value),p_patient_sex:$('b2bPatientSex').value});$('b2bConfirmRequest').disabled=false;if(error){b2bMsg('b2bRequestMsg',error.message);return;}const form=$('b2bRequestForm');form.reset();b2bSelectedTestIds=[];b2bRenderSelectedTests();show('b2bRegistrationReview',false);b2bInitRequestDate();if(profile.role==='branch_staff')$('b2bSender').value=String(profile.branch_id);b2bMsg('b2bRequestMsg','Sample registration submitted successfully.',true);await loadB2BModule();}
+function b2bEnsureDateFilterUI(){
+ const rows=$('b2bRequestRows');if(!rows||$('b2bDateFilterToolbar'))return;
+ const anchor=rows.closest('.b2b-table-wrap')||rows.closest('table')||rows.parentElement;if(!anchor)return;
+ const toolbar=document.createElement('div');toolbar.id='b2bDateFilterToolbar';toolbar.className='b2b-date-filter-toolbar';
+ toolbar.style.cssText='display:flex;flex-wrap:wrap;align-items:end;gap:10px;padding:12px;margin:12px 0;border:1px solid #dbe3ec;border-radius:12px;background:#f8fafc';
+ toolbar.innerHTML=`<label style="display:grid;gap:4px;font-size:12px;font-weight:700">Report period<select id="b2bDatePreset" style="min-width:155px;padding:9px;border:1px solid #cbd5e1;border-radius:8px"><option value="today">Today</option><option value="7days">Last 7 days</option><option value="thismonth">Current month</option><option value="lastmonth">Last month</option><option value="custom">Custom date range</option></select></label><label style="display:grid;gap:4px;font-size:12px;font-weight:700">From<input id="b2bDateFromInput" type="date" style="padding:9px;border:1px solid #cbd5e1;border-radius:8px"></label><label style="display:grid;gap:4px;font-size:12px;font-weight:700">To<input id="b2bDateToInput" type="date" style="padding:9px;border:1px solid #cbd5e1;border-radius:8px"></label><button type="button" id="b2bApplyDateFilter" style="padding:10px 16px;border:0;border-radius:8px;background:#087a55;color:#fff;font-weight:700;cursor:pointer">Apply filter</button><span id="b2bDateFilterStatus" style="font-size:12px;color:#526071">Showing today's registrations plus older active work.</span>`;
+ anchor.parentElement.insertBefore(toolbar,anchor);
+ const preset=$('b2bDatePreset'),from=$('b2bDateFromInput'),to=$('b2bDateToInput');
+ const today=b2bLocalDate();if(from)from.value=b2bRegisterDateFrom||today;if(to)to.value=b2bRegisterDateTo||today;
+ preset?.addEventListener('change',()=>{const mode=preset.value,now=new Date();let start=new Date(now),end=new Date(now);if(mode==='7days')start.setDate(start.getDate()-6);else if(mode==='thismonth')start=new Date(now.getFullYear(),now.getMonth(),1);else if(mode==='lastmonth'){start=new Date(now.getFullYear(),now.getMonth()-1,1);end=new Date(now.getFullYear(),now.getMonth(),0);}else if(mode==='custom')return;const fmt=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');if(from)from.value=fmt(start);if(to)to.value=fmt(end);});
+ $('b2bApplyDateFilter')?.addEventListener('click',async()=>{const a=from?.value||'',b=to?.value||'';if(!a||!b||a>b){b2bMsg('b2bGlobalMsg','Choose a valid From and To date.');return;}b2bRegisterDateFrom=a;b2bRegisterDateTo=b;b2bRequestPage=1;const status=$('b2bDateFilterStatus');if(status)status.textContent=`Loading registrations from ${a} to ${b}…`;await loadB2BModule();});
+}
 async function loadB2BModule(){
  if(!db||!profile)return;
  const role=String(profile.role||'').toLowerCase(),isAdmin=role==='admin',isFinance=['admin','management'].includes(role);
@@ -1187,18 +1177,29 @@ async function loadB2BModule(){
   const {data:tests,error:te}=await db.from('b2b_tests').select('id,test_name,active').eq('active',true).order('test_name');
   if(te)throw te;
   b2bTestsCache=tests||[];
-  // Load the complete request history in bounded pages; a fixed 250-row
-  // limit hid older registrations from receiving centres.
+  // All roles start with today's registrations. Historical periods are fetched
+  // only after the user selects a preset/custom range and clicks Apply.
+  // Active operational work is always included, even when registered earlier,
+  // so date filtering cannot hide pending collection/transit/processing work.
+  b2bEnsureDateFilterUI();
+  if(!b2bRegisterDateFrom&&!b2bRegisterDateTo){b2bRegisterDateFrom=b2bLocalDate();b2bRegisterDateTo=b2bLocalDate();}
   const allRequests=[];
   const requestPageSize=500;
-  // Processing-centre branch staff see only their own processing queue.
-  // Admin and Management retain the consolidated all-centre view.
+  // Processing-centre branch staff see their own processing queue and sender
+  // branches see their own registrations; Admin/Management retain their
+  // consolidated scope. Supabase RLS remains authoritative for every query.
   for(let offset=0; ; offset+=requestPageSize){
     let requestQuery=db.from('b2b_sample_requests')
       .select('*').order('created_at',{ascending:false});
     if(role==='branch_staff' && Number.isFinite(Number(profile.branch_id))){
       const branchId=Number(profile.branch_id);
       requestQuery=b2bCentres.includes(branchId)?requestQuery.or(`sender_branch_id.eq.${branchId},processing_centre_id.eq.${branchId}`):requestQuery.eq('sender_branch_id',branchId);
+    }
+    const activeWorkOr='status.eq.pending,technical_status.in.(received,processing),lifecycle_stage.in.(awaiting_collection,assigned,in_transit,lab_processing)';
+    if(b2bRegisterDateFrom&&b2bRegisterDateTo){
+      // Keep the selected range grouped as AND, then OR it with older active
+      // workflow records. This avoids accidentally excluding old pending work.
+      requestQuery=requestQuery.or(`and(request_date.gte.${b2bRegisterDateFrom},request_date.lte.${b2bRegisterDateTo}),${activeWorkOr}`);
     }
     const {data:page,error:pageError}=await requestQuery
       .range(offset,offset+requestPageSize-1);
@@ -1236,15 +1237,16 @@ function renderB2BRequests(){const host=$('b2bRequestRows');if(!host)return;cons
 const matchesBranch=b2bRegisterBranchFilter==='all'||String(r.sender_branch_id)===b2bRegisterBranchFilter;
 const requestTests=b2bRequestTestsCache.filter(t=>Number(t.request_id)===Number(r.id));
 const matchesTest=b2bRegisterTestFilter==='all'||requestTests.some(t=>String(t.test_id)===b2bRegisterTestFilter);
+const activeWork=r.status==='pending'||['received','processing'].includes(String(r.technical_status||''))||['awaiting_collection','assigned','in_transit','lab_processing'].includes(String(r.lifecycle_stage||''));
 const matchesFrom=!b2bRegisterDateFrom||requestDate>=b2bRegisterDateFrom;
 const matchesTo=!b2bRegisterDateTo||requestDate<=b2bRegisterDateTo;
-return (b2bStatusFilter==='all'||r.status===b2bStatusFilter)&&(!b2bSearchTerm||hay.includes(b2bSearchTerm))&&matchesBranch&&matchesTest&&matchesFrom&&matchesTo;});const total=filtered.length,pages=Math.max(1,Math.ceil(total/b2bRequestPageSize));b2bRequestPage=Math.min(Math.max(1,b2bRequestPage),pages);const start=(b2bRequestPage-1)*b2bRequestPageSize,visible=filtered.slice(start,start+b2bRequestPageSize);if(!total){host.innerHTML=`<tr><td colspan="9">${b2bRequestsCache.length?'No matching sample registrations.':'No sample transfers found.'}</td></tr>`;}else{host.innerHTML=visible.map(r=>{const sender=branches.find(b=>Number(b.id)===Number(r.sender_branch_id));const pending=r.status==='pending'&&canReview&&(profile.role!=='branch_staff'||Number(profile.branch_id)===Number(r.processing_centre_id));return `<tr><td>${esc(r.request_no||('#'+r.id))}</td><td>${esc(r.request_date)}</td><td>${esc(sender?.branch_name||'Branch')}</td><td>${esc(b2bCentreName(r.processing_centre_id))}</td><td>${esc(r.patient_name)}<small class="b2b-muted">${r.patient_age!=null?` · ${esc(r.patient_age)} yrs`:''}${r.patient_sex?` · ${esc(r.patient_sex)}`:''}${r.patient_ref?` · ${esc(r.patient_ref)}`:''}</small></td><td>${esc((b2bRequestTestsCache.filter(t=>Number(t.request_id)===Number(r.id)).map(t=>t.test_name_snapshot).join(', '))||r.test_name_snapshot)}</td><td><span class="b2b-pill ${esc(r.status)}">${esc(r.status)}</span>${r.rejection_reason?`<small class="b2b-muted">${esc(r.rejection_reason)}</small>`:''}</td><td><span class="b2b-pill ${esc(r.status==='accepted'?(r.technical_status||'received'):r.status)}">${esc(r.status==='accepted'?({received:'Received',processing:'Processing',completed:'Completed',dispatched:'Dispatched'}[r.technical_status]||'Received'):(r.status==='pending'?'Awaiting acceptance':'Rejected'))}</span><small class="b2b-muted">Collection: ${esc(({awaiting_collection:'Awaiting collection',assigned:'Assigned to collector',in_transit:'In transit',lab_processing:'Received at lab',dispatched:'Dispatched',rejected:'Rejected'})[r.lifecycle_stage]||'Legacy / not tracked')}</small>${r.collected_at?`<small class="b2b-muted">Collected: ${esc(new Date(r.collected_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.lab_received_at?`<small class="b2b-muted">Lab received: ${esc(new Date(r.lab_received_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.processing_started_at?`<small class="b2b-muted">Started: ${esc(new Date(r.processing_started_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.completed_at?`<small class="b2b-muted">Completed: ${esc(new Date(r.completed_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.dispatched_at?`<small class="b2b-muted">Dispatched: ${esc(new Date(r.dispatched_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}</td><td>${pending?`<div class="b2b-actions"><button type="button" data-b2b-action="accept" data-id="${r.id}">Accept</button><button type="button" class="secondary" data-b2b-action="reject" data-id="${r.id}">Reject</button></div>`:'—'}</td></tr>`;}).join('');}const info=$('b2bRequestPageInfo');if(info)info.textContent=total?`Showing ${start+1}–${Math.min(start+b2bRequestPageSize,total)} of ${total} registrations`:'Showing 0 registrations';const quickInfo=$('b2bQuickSearchInfo');
+return (b2bStatusFilter==='all'||r.status===b2bStatusFilter)&&(!b2bSearchTerm||hay.includes(b2bSearchTerm))&&matchesBranch&&matchesTest&&(activeWork||(matchesFrom&&matchesTo));});const total=filtered.length,pages=Math.max(1,Math.ceil(total/b2bRequestPageSize));b2bRequestPage=Math.min(Math.max(1,b2bRequestPage),pages);const start=(b2bRequestPage-1)*b2bRequestPageSize,visible=filtered.slice(start,start+b2bRequestPageSize);if(!total){host.innerHTML=`<tr><td colspan="9">${b2bRequestsCache.length?'No matching sample registrations.':'No sample transfers found.'}</td></tr>`;}else{host.innerHTML=visible.map(r=>{const sender=branches.find(b=>Number(b.id)===Number(r.sender_branch_id));const pending=r.status==='pending'&&canReview&&(profile.role!=='branch_staff'||Number(profile.branch_id)===Number(r.processing_centre_id));return `<tr><td>${esc(r.request_no||('#'+r.id))}</td><td>${esc(r.request_date)}</td><td>${esc(sender?.branch_name||'Branch')}</td><td>${esc(b2bCentreName(r.processing_centre_id))}</td><td>${esc(r.patient_name)}<small class="b2b-muted">${r.patient_age!=null?` · ${esc(r.patient_age)} yrs`:''}${r.patient_sex?` · ${esc(r.patient_sex)}`:''}${r.patient_ref?` · ${esc(r.patient_ref)}`:''}</small></td><td>${esc((b2bRequestTestsCache.filter(t=>Number(t.request_id)===Number(r.id)).map(t=>t.test_name_snapshot).join(', '))||r.test_name_snapshot)}</td><td><span class="b2b-pill ${esc(r.status)}">${esc(r.status)}</span>${r.rejection_reason?`<small class="b2b-muted">${esc(r.rejection_reason)}</small>`:''}</td><td><span class="b2b-pill ${esc(r.status==='accepted'?(r.technical_status||'received'):r.status)}">${esc(r.status==='accepted'?({received:'Received',processing:'Processing',completed:'Completed',dispatched:'Dispatched'}[r.technical_status]||'Received'):(r.status==='pending'?'Awaiting acceptance':'Rejected'))}</span><small class="b2b-muted">Collection: ${esc(({awaiting_collection:'Awaiting collection',assigned:'Assigned to collector',in_transit:'In transit',lab_processing:'Received at lab',dispatched:'Dispatched',rejected:'Rejected'})[r.lifecycle_stage]||'Legacy / not tracked')}</small>${r.collected_at?`<small class="b2b-muted">Collected: ${esc(new Date(r.collected_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.lab_received_at?`<small class="b2b-muted">Lab received: ${esc(new Date(r.lab_received_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.processing_started_at?`<small class="b2b-muted">Started: ${esc(new Date(r.processing_started_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.completed_at?`<small class="b2b-muted">Completed: ${esc(new Date(r.completed_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}${r.dispatched_at?`<small class="b2b-muted">Dispatched: ${esc(new Date(r.dispatched_at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))}</small>`:''}</td><td>${pending?`<div class="b2b-actions"><button type="button" data-b2b-action="accept" data-id="${r.id}">Accept</button><button type="button" class="secondary" data-b2b-action="reject" data-id="${r.id}">Reject</button></div>`:'—'}</td></tr>`;}).join('');}const info=$('b2bRequestPageInfo');if(info)info.textContent=total?`Showing ${start+1}–${Math.min(start+b2bRequestPageSize,total)} of ${total} registrations`:'Showing 0 registrations';const quickInfo=$('b2bQuickSearchInfo');
 if(quickInfo){
  const role=String(profile?.role||'').toLowerCase();
  const isCentreStaff=role==='branch_staff'&&b2bCentres.includes(Number(profile?.branch_id));
  const scopeLabel=isCentreStaff?`${b2bCentreName(profile.branch_id)} processing queue`:'permitted registrations · search across all branches';
  quickInfo.textContent=b2bSearchTerm?`${total.toLocaleString('en-IN')} matching registrations`:`${b2bRequestsCache.length.toLocaleString('en-IN')} ${scopeLabel}`;
-}const historySummary=$('b2bHistorySummaryText');if(historySummary)historySummary.textContent=b2bSearchTerm?`${total.toLocaleString('en-IN')} matching records · showing ${Math.min(b2bRequestPageSize,total)} per page`:`${b2bRequestsCache.length.toLocaleString('en-IN')} permitted records · latest 10 shown when opened`;const page=$('b2bRequestPageNumber');if(page)page.textContent=`Page ${b2bRequestPage} of ${pages}`;const prev=$('b2bRequestPrev'),next=$('b2bRequestNext');if(prev)prev.disabled=b2bRequestPage<=1;if(next)next.disabled=b2bRequestPage>=pages;}
+}const historySummary=$('b2bHistorySummaryText');if(historySummary)historySummary.textContent=b2bSearchTerm?`${total.toLocaleString('en-IN')} matching records · showing ${Math.min(b2bRequestPageSize,total)} per page`:`${b2bRequestsCache.length.toLocaleString('en-IN')} permitted records · selected date range plus older active work`;const dateStatus=$('b2bDateFilterStatus');if(dateStatus)dateStatus.textContent=`Showing ${b2bRegisterDateFrom||'all'} to ${b2bRegisterDateTo||'all'} plus older active work.`;const page=$('b2bRequestPageNumber');if(page)page.textContent=`Page ${b2bRequestPage} of ${pages}`;const prev=$('b2bRequestPrev'),next=$('b2bRequestNext');if(prev)prev.disabled=b2bRequestPage<=1;if(next)next.disabled=b2bRequestPage>=pages;}
 function renderB2BPrices(){const host=$('b2bPriceRows');if(!host)return;const rows=b2bPriceCache.filter(p=>{const t=b2bTestsCache.find(x=>Number(x.id)===Number(p.test_id));const name=(t?.test_name||('Test '+p.test_id)).toLowerCase();return (!b2bPriceSearchTerm||name.includes(b2bPriceSearchTerm))&&(b2bPriceCentreFilter==='all'||String(p.processing_centre_id)===b2bPriceCentreFilter);});const pages=Math.max(1,Math.ceil(rows.length/b2bPricePageSize));b2bPricePage=Math.min(Math.max(1,b2bPricePage),pages);const start=(b2bPricePage-1)*b2bPricePageSize;const visible=rows.slice(start,start+b2bPricePageSize);host.innerHTML=visible.length?visible.map(p=>{const t=b2bTestsCache.find(x=>Number(x.id)===Number(p.test_id));const active=p.active!==false;return `<tr class="${active?'':'b2b-inactive-row'}"><td>${esc(b2bCentreName(p.processing_centre_id))}</td><td>${esc(t?.test_name||('Test '+p.test_id))}${t?.active===false?'<small class="b2b-muted">Catalogue inactive</small>':''}</td><td>${b2bMoney(p.test_price)}</td><td>${b2bMoney(p.amenities_cost)}</td><td><strong>${b2bMoney(Number(p.test_price)+Number(p.amenities_cost))}</strong></td><td><span class="b2b-pill ${active?'accepted':'rejected'}">${active?'Active':'Inactive'}</span></td><td class="b2b-price-actions"><button type="button" class="secondary" data-b2b-price-edit="${p.id}">Edit rate</button><button type="button" class="secondary" data-b2b-test-rename="${p.test_id}">Rename test</button>${active?`<button type="button" class="secondary" data-b2b-price-deactivate="${p.id}">Deactivate rate</button>`:''}${t?.active!==false?`<button type="button" class="secondary danger" data-b2b-test-deactivate="${p.test_id}">Deactivate test</button>`:''}</td></tr>`;}).join(''):'<tr><td colspan="7">No matching price records.</td></tr>';const info=$('b2bPricePageInfo');if(info)info.textContent=rows.length?`Showing ${start+1}–${Math.min(start+b2bPricePageSize,rows.length)} of ${rows.length}`:'Showing 0 records';const prev=$('b2bPricePrev'),next=$('b2bPriceNext');if(prev)prev.disabled=b2bPricePage<=1;if(next)next.disabled=b2bPricePage>=pages;}
 let b2bFilteredInvoices=[];
 function b2bInvoiceRequests(inv){return b2bRequestsCache.filter(r=>Number(r.sender_branch_id)===Number(inv.sender_branch_id)&&Number(r.processing_centre_id)===Number(inv.processing_centre_id)&&String(r.request_date).slice(0,10)===String(inv.invoice_date).slice(0,10));}
@@ -1329,7 +1331,7 @@ $('b2bRegisterBranch')?.addEventListener('change',e=>{b2bRegisterBranchFilter=e.
 $('b2bRegisterTest')?.addEventListener('change',e=>{b2bRegisterTestFilter=e.target.value||'all';b2bRequestPage=1;renderB2BRequests();});
 $('b2bRegisterDateFrom')?.addEventListener('change',e=>{b2bRegisterDateFrom=e.target.value||'';b2bRequestPage=1;renderB2BRequests();});
 $('b2bRegisterDateTo')?.addEventListener('change',e=>{b2bRegisterDateTo=e.target.value||'';b2bRequestPage=1;renderB2BRequests();});
-$('b2bRegisterClearFilters')?.addEventListener('click',()=>{b2bRegisterBranchFilter='all';b2bRegisterTestFilter='all';b2bRegisterDateFrom='';b2bRegisterDateTo='';b2bSearchTerm='';if($('b2bRegisterBranch'))$('b2bRegisterBranch').value='all';if($('b2bRegisterTest'))$('b2bRegisterTest').value='all';if($('b2bRegisterDateFrom'))$('b2bRegisterDateFrom').value='';if($('b2bRegisterDateTo'))$('b2bRegisterDateTo').value='';if($('b2bRegisterSearch'))$('b2bRegisterSearch').value='';if($('b2bQuickSearch'))$('b2bQuickSearch').value='';b2bRequestPage=1;renderB2BRequests();});
+$('b2bRegisterClearFilters')?.addEventListener('click',async()=>{b2bRegisterBranchFilter='all';b2bRegisterTestFilter='all';b2bRegisterDateFrom=b2bLocalDate();b2bRegisterDateTo=b2bLocalDate();b2bSearchTerm='';if($('b2bRegisterBranch'))$('b2bRegisterBranch').value='all';if($('b2bRegisterTest'))$('b2bRegisterTest').value='all';if($('b2bRegisterDateFrom'))$('b2bRegisterDateFrom').value=b2bRegisterDateFrom;if($('b2bRegisterDateTo'))$('b2bRegisterDateTo').value=b2bRegisterDateTo;if($('b2bDateFromInput'))$('b2bDateFromInput').value=b2bRegisterDateFrom;if($('b2bDateToInput'))$('b2bDateToInput').value=b2bRegisterDateTo;if($('b2bRegisterSearch'))$('b2bRegisterSearch').value='';if($('b2bQuickSearch'))$('b2bQuickSearch').value='';b2bRequestPage=1;await loadB2BModule();});
 
 $('b2bRequestPageSize')?.addEventListener('change',e=>{b2bRequestPageSize=Math.max(1,Number(e.target.value)||10);b2bRequestPage=1;renderB2BRequests();});
 $('b2bRequestPrev')?.addEventListener('click',()=>{b2bRequestPage=Math.max(1,b2bRequestPage-1);renderB2BRequests();});
@@ -2162,6 +2164,7 @@ async function saveInventoryItem(event){
 
   if(result.error){inventorySetMessage(result.error.message);return;}
   resetInventoryItemForm();
+  await loadInventoryModule();
   const syncMessage=mappingIdsToSync.length?` ${mappingIdsToSync.length} active test mapping(s) synchronised; custom quantities were preserved.`:'';
   const unitMessage=wasEditing&&oldItemPayload&&String(oldItemPayload.unit).toLowerCase()!==String(payload.unit).toLowerCase()?' Base-unit conversion completed; review branch-specific reagent mappings.':'';
   inventorySetMessage(wasEditing?`Inventory item updated successfully.${syncMessage}${unitMessage}`:'Inventory item added.',true);
@@ -4191,7 +4194,7 @@ async function createEmployeeLogin(emp){
  try{
   const result=await callAdminUserFunction({action:'employee_create',employee_id:emp.id,email,password});
   alert(`Login created for ${emp.full_name}.\nEmail: ${email}\nTemporary password: ${password}\nAsk the employee to sign in and change the password.`);
-  if (p.role === 'employee') { await loadEmployeeModule(); portalModulesLoaded.add('employees'); }
+  await loadEmployeeModule();
  }catch(err){alert(err.message||'Could not create employee login.');}
 }
 
