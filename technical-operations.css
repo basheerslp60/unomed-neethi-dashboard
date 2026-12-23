@@ -927,5 +927,7 @@ body.b2c-tat-modal-open{overflow:hidden!important}
 .b2c-internal-mirror-details li{margin:5px 0;line-height:1.45}
 .b2c-thyro-tat-wrap{min-width:145px}
 
-/* B2C historical report custom date range */
-.b2c-tat-custom-range{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.b2c-tat-custom-range label{min-width:145px}.b2c-tat-custom-range button{min-height:42px;margin-bottom:0}
+/* B2C worklist view selector */
+.techops-worklist-filter{display:flex;align-items:center;gap:8px;color:#61788a;font-size:12px;font-weight:700;white-space:nowrap}
+.techops-worklist-filter select{min-width:180px;border:1px solid #d7e2e9;border-radius:9px;padding:9px 12px;background:#fff;color:#183247;font:inherit}
+#techopsB2cTestRows tr[hidden]{display:none!important}
