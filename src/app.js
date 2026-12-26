@@ -4766,7 +4766,7 @@ function mount(){
  <select data-rpc="centre" aria-label="Processing centre"><option value="">All authorized centres</option><option value="1">Kannur</option><option value="2">Payyanur</option><option value="3">Cherupuzha</option></select>
  <select data-rpc="filter" aria-label="Worklist filter"><option value="open">Open</option><option value="overdue">Overdue</option><option value="sla_unknown">SLA unknown</option><option value="received">Received</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="dispatched">Dispatched</option><option value="all">All accepted</option></select>
  <input data-rpc="search" aria-label="Search request or patient" placeholder="Request no. or patient" maxlength="100" style="min-width:150px">
- <button type="button" data-rpc="load">Load server dashboard</button><button type="button" data-rpc="legacy">Load legacy B2B fallback</button></div>
+ <button type="button" data-rpc="load">Load / apply</button><button type="button" data-rpc="refresh">Refresh KPIs + list</button><button type="button" data-rpc="legacy">Load legacy B2B fallback</button></div>
  <div data-rpc="message" role="status" aria-live="polite">Not loaded. Use your normal authenticated login, then select Load.</div>
  <div data-rpc="kpis" style="display:flex;flex-wrap:wrap;gap:12px"></div>
  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Request</th><th>Patient</th><th>Centre</th><th>Stage</th><th>Tests</th><th>Lab SLA</th><th>Transit SLA</th></tr></thead><tbody data-rpc="rows"></tbody></table></div>
@@ -4785,38 +4785,43 @@ function mount(){
  const el=k=>wrap.querySelector('[data-rpc="'+k+'"]');
  const centre=()=>{const v=el('centre').value;return v===''?null:Number(v)};
  const msg=(v)=>{el('message').textContent=v};
- function clear(){el('kpis').replaceChildren();el('rows').replaceChildren();el('pager').textContent='';el('prev').disabled=true;el('next').disabled=true;}
- async function load(){
+ let summaryCache=null;
+ function clearRows(){el('rows').replaceChildren();el('pager').textContent='';el('prev').disabled=true;el('next').disabled=true;}
+ function clear(){el('kpis').replaceChildren();clearRows();}
+ function showSummary(s){el('kpis').innerHTML=fields.map(([label,key])=>`<div style="min-width:105px"><small>${escRpc(label)}</small><div style="font-size:20px;font-weight:600">${num(s[key])}</div></div>`).join('');}
+ async function load({forceSummary=false}={}){
   if(loading)return;
   const current=++sequence, c=centre(), filter=el('filter').value, q=el('search').value.trim()||null;
-  loading=true;el('load').disabled=true;el('prev').disabled=true;el('next').disabled=true;clear();msg('Loading authenticated server data…');
+  const needSummary=forceSummary||!summaryCache||summaryCache.centre!==c||summaryCache.profile!==profile;
+  loading=true;for(const k of ['load','refresh','centre','filter','search','prev','next'])el(k).disabled=true;
+  if(needSummary){summaryCache=null;clear();}else clearRows();
+  msg(needSummary?'Loading authenticated server data…':'Loading worklist; retaining last verified KPI snapshot…');
   try{
    if(typeof db==='undefined'||!db||typeof profile==='undefined'||!profile)throw Error('Please sign in and open Technical Operations.');
-   const [summary,page]=await Promise.all([
-    db.rpc('unomed_techops_summary_v2',{p_centre_id:c}),
-    db.rpc('unomed_techops_page_v2',{p_centre_id:c,p_filter:filter,p_search:q,p_limit:pageSize,p_offset:offset})
-   ]);
+   const pagePromise=db.rpc('unomed_techops_page_v2',{p_centre_id:c,p_filter:filter,p_search:q,p_limit:pageSize,p_offset:offset});
+   const [summary,page]=needSummary?await Promise.all([db.rpc('unomed_techops_summary_v2',{p_centre_id:c}),pagePromise]):[null,await pagePromise];
    if(current!==sequence)return;
-   if(summary.error)throw Error(summary.error.message);
+   if(summary?.error)throw Error(summary.error.message);
    if(page.error)throw Error(page.error.message);
-   const s=summary.data,p=page.data;
+   const s=needSummary?summary.data:summaryCache.data,p=page.data;
    if(!s||typeof s!=='object'||s.scope!=='caller_rls'||!p||typeof p!=='object'||p.error||!Array.isArray(p.rows)||!Number.isInteger(Number(p.total)))throw Error(p?.error||'Unexpected RPC response; check installed v2 contract.');
-   if(!s.checked_at)throw Error('Missing summary timestamp.');
-   el('kpis').innerHTML=fields.map(([label,key])=>`<div style="min-width:105px"><small>${escRpc(label)}</small><div style="font-size:20px;font-weight:600">${num(s[key])}</div></div>`).join('');
+   if(!s.checked_at||!Number.isFinite(Date.parse(s.checked_at)))throw Error('Missing or invalid summary timestamp.');
+   if(needSummary){summaryCache={centre:c,profile,data:s};showSummary(s);}
    const status=v=>v===true?'Overdue':v===false?'Not overdue':'Unknown';
    el('rows').innerHTML=p.rows.map(r=>`<tr><td>${escRpc(r.request_no)}</td><td>${escRpc(r.patient_name)}</td><td>${escRpc(r.processing_centre_id)}</td><td>${escRpc(r.stage)}</td><td>${escRpc(Array.isArray(r.test_names)?r.test_names.join(', '):null)}</td><td>${status(r.lab_late)}</td><td>${status(r.transit_late)}</td></tr>`).join('')||'<tr><td colspan="7">No matching authorized records.</td></tr>';
    const total=Number(p.total);el('pager').textContent=total?`${offset+1}–${offset+p.rows.length} of ${total}`:'0 of 0';
    el('prev').disabled=offset===0;el('next').disabled=offset+p.rows.length>=total;
    msg(`Loaded · server timestamp ${new Date(s.checked_at).toLocaleString('en-IN')} · KPIs cover authorized accepted samples; list uses selected filter/search. Unknown is not on-time.`);
-  }catch(e){clear();msg('Server dashboard unavailable: '+(e?.message||String(e))+' — legacy dashboard remains available.');}
-  finally{loading=false;el('load').disabled=false;}
+  }catch(e){if(needSummary){summaryCache=null;clear();}else clearRows();msg('Server dashboard unavailable: '+(e?.message||String(e))+(summaryCache?' — KPIs remain the last verified snapshot; use Load to refresh.':'')+' — legacy dashboard remains available.');}
+  finally{loading=false;for(const k of ['load','refresh','centre','filter','search'])el(k).disabled=false;}
  }
- el('load').addEventListener('click',()=>{offset=0;load()});
+ el('load').addEventListener('click',()=>{offset=0;load();});
+ el('refresh').addEventListener('click',()=>{offset=0;load({forceSummary:true});});
  el('legacy').addEventListener('click',async()=>{el('legacy').disabled=true;try{await loadTechnicalOperations({includeLegacy:true});const m=document.getElementById('techopsGlobalMessage');if(m?.textContent)msg('Legacy refresh reported: '+m.textContent);else msg('Legacy fallback requested. See the legacy tables below.');}catch(e){msg('Legacy refresh failed: '+(e?.message||String(e)));}finally{el('legacy').disabled=false;}});
  el('prev').addEventListener('click',()=>{if(!loading){offset=Math.max(0,offset-pageSize);load()}});
  el('next').addEventListener('click',()=>{if(!loading){offset+=pageSize;load()}});
- for(const k of ['centre','filter'])el(k).addEventListener('change',()=>{offset=0;clear();msg('Filters changed. Select Load to refresh.');});
- el('search').addEventListener('input',()=>{offset=0;clear();msg('Search changed. Select Load to refresh.');});
+ el('centre').addEventListener('change',()=>{offset=0;summaryCache=null;clear();msg('Centre changed. Select Load to refresh KPIs and worklist.');});
+ for(const k of ['filter','search'])el(k).addEventListener(k==='search'?'input':'change',()=>{offset=0;clearRows();msg('List criteria changed. Select Load to apply; KPIs refresh only on manual refresh or centre change.');});
  clear();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
