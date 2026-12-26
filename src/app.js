@@ -4747,7 +4747,7 @@ $('instrumentRows')?.addEventListener('click',async e=>{const b=e.target.closest
 $('instrumentIssueRows')?.addEventListener('click',async e=>{const b=e.target.closest('[data-instrument-action]');if(!b||!instrumentManager())return;const id=Number(b.dataset.event),action=b.dataset.instrumentAction;let status=action==='assign'?'assigned':action==='progress'?'in_progress':'resolved';let patch={status};if(action==='assign'){const who=prompt('Assigned engineer / service provider name:');if(!who)return;patch.assigned_to=who;}if(action==='resolve'){const note=prompt('Enter service resolution / action taken:');if(!note)return;patch.service_notes=note;patch.resolved_at=new Date().toISOString();}const {error}=await db.from('lab_instrument_events').update(patch).eq('id',id);if(error)instrumentMessage(error.message);else{if(action==='resolve'){const asset=instrumentCache.find(x=>Number(x.id)===Number(instrumentIssueCache.find(v=>Number(v.id)===id)?.instrument_id));if(asset){const remaining=instrumentIssueCache.some(v=>Number(v.instrument_id)===Number(asset.id)&&Number(v.id)!==id&&!['resolved','cancelled'].includes(v.status));if(!remaining)await db.from('lab_instruments').update({status:'operational'}).eq('id',asset.id);}}instrumentMessage('Service status updated.',true);await loadInstrumentModule();}});
 
 
-/* Phase 1.9B-3: isolated authenticated RPC preview; legacy dashboard unchanged. */
+/* Phase 1.9B-5: primary server-side B2B worklist; legacy remains as labeled fallback. */
 (function(){
 'use strict';
 const hostId='unomedRpcPreview193', pageSize=25;
@@ -4760,8 +4760,8 @@ function mount(){
  if(!parent||document.getElementById(hostId))return;
  const wrap=document.createElement('section');wrap.id=hostId;
  wrap.style.cssText='border:1px solid #94a3b8;border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:10px';
- wrap.innerHTML=`<strong>Server-side B2B worklist — Phase 1.9B preview</strong>
- <small>Uses your logged-in access. Legacy dashboard and reports remain available below. Counts are caller-RLS scope, not automatically global.</small>
+ wrap.innerHTML=`<strong>Primary B2B worklist — Server-side</strong>
+ <small>Primary worklist for authorized B2B records. Select Load to refresh. The legacy dashboard remains available below as a fallback; its counts may differ and must not be combined with these KPIs.</small>
  <div style="display:flex;flex-wrap:wrap;gap:8px">
  <select data-rpc="centre" aria-label="Processing centre"><option value="">All authorized centres</option><option value="1">Kannur</option><option value="2">Payyanur</option><option value="3">Cherupuzha</option></select>
  <select data-rpc="filter" aria-label="Worklist filter"><option value="open">Open</option><option value="overdue">Overdue</option><option value="sla_unknown">SLA unknown</option><option value="received">Received</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="dispatched">Dispatched</option><option value="all">All accepted</option></select>
@@ -4772,6 +4772,16 @@ function mount(){
  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Request</th><th>Patient</th><th>Centre</th><th>Stage</th><th>Tests</th><th>Lab SLA</th><th>Transit SLA</th></tr></thead><tbody data-rpc="rows"></tbody></table></div>
  <div style="display:flex;align-items:center;gap:10px"><button type="button" data-rpc="prev">Previous</button><span data-rpc="pager"></span><button type="button" data-rpc="next">Next</button></div>`;
  parent.prepend(wrap);
+ // Label legacy metrics explicitly without removing their loaders or controls.
+ const legacyKpis=document.getElementById('techopsKpis');
+ if(legacyKpis&&!document.getElementById('unomedLegacyKpiNotice195')){
+   const note=document.createElement('p');
+   note.id='unomedLegacyKpiNotice195';
+   note.setAttribute('role','note');
+   note.style.cssText='font-size:.85rem;color:#64748b;margin:8px 0';
+   note.textContent='Legacy dashboard KPIs below — fallback / comparison only; may use different scope and SLA logic. Use the primary server-side worklist above for its authorized-scope KPIs.';
+   legacyKpis.before(note);
+ }
  const el=k=>wrap.querySelector('[data-rpc="'+k+'"]');
  const centre=()=>{const v=el('centre').value;return v===''?null:Number(v)};
  const msg=(v)=>{el('message').textContent=v};
