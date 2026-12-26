@@ -4745,3 +4745,69 @@ $('instrumentIssueForm')?.addEventListener('submit',async e=>{e.preventDefault()
 $('instrumentRefresh')?.addEventListener('click',()=>void loadInstrumentModule());$('instrumentBranchFilter')?.addEventListener('change',()=>void loadInstrumentModule());$('instrumentStatusFilter')?.addEventListener('change',()=>void loadInstrumentModule());$('instrumentSearch')?.addEventListener('input',()=>void loadInstrumentModule());
 $('instrumentRows')?.addEventListener('click',async e=>{const b=e.target.closest('[data-instrument-status]');if(!b||!instrumentManager())return;const {error}=await db.from('lab_instruments').update({status:b.dataset.nextStatus}).eq('id',Number(b.dataset.instrumentStatus));if(error)instrumentMessage(error.message);else{instrumentMessage('Instrument status updated.',true);await loadInstrumentModule();}});
 $('instrumentIssueRows')?.addEventListener('click',async e=>{const b=e.target.closest('[data-instrument-action]');if(!b||!instrumentManager())return;const id=Number(b.dataset.event),action=b.dataset.instrumentAction;let status=action==='assign'?'assigned':action==='progress'?'in_progress':'resolved';let patch={status};if(action==='assign'){const who=prompt('Assigned engineer / service provider name:');if(!who)return;patch.assigned_to=who;}if(action==='resolve'){const note=prompt('Enter service resolution / action taken:');if(!note)return;patch.service_notes=note;patch.resolved_at=new Date().toISOString();}const {error}=await db.from('lab_instrument_events').update(patch).eq('id',id);if(error)instrumentMessage(error.message);else{if(action==='resolve'){const asset=instrumentCache.find(x=>Number(x.id)===Number(instrumentIssueCache.find(v=>Number(v.id)===id)?.instrument_id));if(asset){const remaining=instrumentIssueCache.some(v=>Number(v.instrument_id)===Number(asset.id)&&Number(v.id)!==id&&!['resolved','cancelled'].includes(v.status));if(!remaining)await db.from('lab_instruments').update({status:'operational'}).eq('id',asset.id);}}instrumentMessage('Service status updated.',true);await loadInstrumentModule();}});
+
+
+/* Phase 1.9B-3: isolated authenticated RPC preview; legacy dashboard unchanged. */
+(function(){
+'use strict';
+const hostId='unomedRpcPreview193', pageSize=25;
+let offset=0, sequence=0, loading=false;
+const escRpc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>Number(v||0).toLocaleString('en-IN');
+const fields=[['Open samples','open_samples'],['Open overdue','open_overdue'],['Lab overdue','open_lab_overdue'],['Transit overdue','open_transit_overdue'],['SLA unknown (any)','open_sla_unknown_any'],['Fully evaluated','open_fully_evaluated']];
+function mount(){
+ const parent=document.getElementById('techopsTatPanel');
+ if(!parent||document.getElementById(hostId))return;
+ const wrap=document.createElement('section');wrap.id=hostId;
+ wrap.style.cssText='border:1px solid #94a3b8;border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:10px';
+ wrap.innerHTML=`<strong>Server-side B2B worklist — Phase 1.9B preview</strong>
+ <small>Uses your logged-in access. Legacy dashboard and reports remain available below. Counts are caller-RLS scope, not automatically global.</small>
+ <div style="display:flex;flex-wrap:wrap;gap:8px">
+ <select data-rpc="centre" aria-label="Processing centre"><option value="">All authorized centres</option><option value="1">Kannur</option><option value="2">Payyanur</option><option value="3">Cherupuzha</option></select>
+ <select data-rpc="filter" aria-label="Worklist filter"><option value="open">Open</option><option value="overdue">Overdue</option><option value="sla_unknown">SLA unknown</option><option value="received">Received</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="dispatched">Dispatched</option><option value="all">All accepted</option></select>
+ <input data-rpc="search" aria-label="Search request or patient" placeholder="Request no. or patient" maxlength="100" style="min-width:150px">
+ <button type="button" data-rpc="load">Load server dashboard</button></div>
+ <div data-rpc="message" role="status" aria-live="polite">Not loaded. Use your normal authenticated login, then select Load.</div>
+ <div data-rpc="kpis" style="display:flex;flex-wrap:wrap;gap:12px"></div>
+ <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Request</th><th>Patient</th><th>Centre</th><th>Stage</th><th>Tests</th><th>Lab SLA</th><th>Transit SLA</th></tr></thead><tbody data-rpc="rows"></tbody></table></div>
+ <div style="display:flex;align-items:center;gap:10px"><button type="button" data-rpc="prev">Previous</button><span data-rpc="pager"></span><button type="button" data-rpc="next">Next</button></div>`;
+ parent.prepend(wrap);
+ const el=k=>wrap.querySelector('[data-rpc="'+k+'"]');
+ const centre=()=>{const v=el('centre').value;return v===''?null:Number(v)};
+ const msg=(v)=>{el('message').textContent=v};
+ function clear(){el('kpis').replaceChildren();el('rows').replaceChildren();el('pager').textContent='';el('prev').disabled=true;el('next').disabled=true;}
+ async function load(){
+  if(loading)return;
+  const current=++sequence, c=centre(), filter=el('filter').value, q=el('search').value.trim()||null;
+  loading=true;el('load').disabled=true;el('prev').disabled=true;el('next').disabled=true;clear();msg('Loading authenticated server data…');
+  try{
+   if(typeof db==='undefined'||!db||typeof profile==='undefined'||!profile)throw Error('Please sign in and open Technical Operations.');
+   const [summary,page]=await Promise.all([
+    db.rpc('unomed_techops_summary_v2',{p_centre_id:c}),
+    db.rpc('unomed_techops_page_v2',{p_centre_id:c,p_filter:filter,p_search:q,p_limit:pageSize,p_offset:offset})
+   ]);
+   if(current!==sequence)return;
+   if(summary.error)throw Error(summary.error.message);
+   if(page.error)throw Error(page.error.message);
+   const s=summary.data,p=page.data;
+   if(!s||typeof s!=='object'||s.scope!=='caller_rls'||!p||typeof p!=='object'||p.error||!Array.isArray(p.rows)||!Number.isInteger(Number(p.total)))throw Error(p?.error||'Unexpected RPC response; check installed v2 contract.');
+   if(!s.checked_at)throw Error('Missing summary timestamp.');
+   el('kpis').innerHTML=fields.map(([label,key])=>`<div style="min-width:105px"><small>${escRpc(label)}</small><div style="font-size:20px;font-weight:600">${num(s[key])}</div></div>`).join('');
+   const status=v=>v===true?'Overdue':v===false?'Not overdue':'Unknown';
+   el('rows').innerHTML=p.rows.map(r=>`<tr><td>${escRpc(r.request_no)}</td><td>${escRpc(r.patient_name)}</td><td>${escRpc(r.processing_centre_id)}</td><td>${escRpc(r.stage)}</td><td>${escRpc(Array.isArray(r.test_names)?r.test_names.join(', '):null)}</td><td>${status(r.lab_late)}</td><td>${status(r.transit_late)}</td></tr>`).join('')||'<tr><td colspan="7">No matching authorized records.</td></tr>';
+   const total=Number(p.total);el('pager').textContent=total?`${offset+1}–${offset+p.rows.length} of ${total}`:'0 of 0';
+   el('prev').disabled=offset===0;el('next').disabled=offset+p.rows.length>=total;
+   msg(`Loaded · server timestamp ${new Date(s.checked_at).toLocaleString('en-IN')} · KPIs cover authorized accepted samples; list uses selected filter/search. Unknown is not on-time.`);
+  }catch(e){clear();msg('Server dashboard unavailable: '+(e?.message||String(e))+' — legacy dashboard remains available.');}
+  finally{loading=false;el('load').disabled=false;}
+ }
+ el('load').addEventListener('click',()=>{offset=0;load()});
+ el('prev').addEventListener('click',()=>{if(!loading){offset=Math.max(0,offset-pageSize);load()}});
+ el('next').addEventListener('click',()=>{if(!loading){offset+=pageSize;load()}});
+ for(const k of ['centre','filter'])el(k).addEventListener('change',()=>{offset=0;clear();msg('Filters changed. Select Load to refresh.');});
+ el('search').addEventListener('input',()=>{offset=0;clear();msg('Search changed. Select Load to refresh.');});
+ clear();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+document.addEventListener('click',e=>{if(e.target.closest('[data-tech-tab]'))mount();});
+})();
