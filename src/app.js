@@ -4767,6 +4767,7 @@ function mount(){
  <select data-rpc="filter" aria-label="Worklist filter"><option value="open">Open</option><option value="overdue">Overdue</option><option value="sla_unknown">SLA unknown</option><option value="received">Received</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="dispatched">Dispatched</option><option value="all">All accepted</option></select>
  <input data-rpc="search" aria-label="Search request or patient" placeholder="Request no. or patient" maxlength="100" style="min-width:150px">
  <button type="button" data-rpc="load">Load / apply</button><button type="button" data-rpc="refresh">Refresh KPIs + list</button><button type="button" data-rpc="legacy">Load legacy B2B fallback</button></div>
+ <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" data-rpc="validate">Validate summary candidate (temporary)</button><span data-rpc="validation" role="status" aria-live="polite"></span></div>
  <div data-rpc="message" role="status" aria-live="polite">Not loaded. Use your normal authenticated login, then select Load.</div>
  <div data-rpc="kpis" style="display:flex;flex-wrap:wrap;gap:12px"></div>
  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Request</th><th>Patient</th><th>Centre</th><th>Stage</th><th>Tests</th><th>Lab SLA</th><th>Transit SLA</th></tr></thead><tbody data-rpc="rows"></tbody></table></div>
@@ -4815,6 +4816,27 @@ function mount(){
   }catch(e){if(needSummary){summaryCache=null;clear();}else clearRows();msg('Server dashboard unavailable: '+(e?.message||String(e))+(summaryCache?' — KPIs remain the last verified snapshot; use Load to refresh.':'')+' — legacy dashboard remains available.');}
   finally{loading=false;for(const k of ['load','refresh','centre','filter','search'])el(k).disabled=false;}
  }
+ el('validate').addEventListener('click',async()=>{
+  const out=el('validation'), btn=el('validate');
+  if(loading||btn.disabled)return;
+  if(typeof db==='undefined'||!db||typeof profile==='undefined'||!profile){out.textContent='Please sign in first.';return;}
+  const startedProfile=profile;
+  const scopes=[['All centres',null],['Kannur',1],['Payyanur',2],['Cherupuzha',3]];
+  const lines=[];btn.disabled=true;out.textContent='Comparing production and candidate summaries…';
+  try{
+   for(const [name,id] of scopes){
+    const {data,error}=await db.rpc('unomed_techops_summary_compare_19d7',{p_centre_id:id});
+    if(profile!==startedProfile){out.textContent='Login changed; results discarded.';return;}
+    if(error){lines.push(name+': ERROR — '+(error.message||'Request failed'));continue;}
+    const differences=data?.differences;
+    const pass=data?.result==='PASS'&&Array.isArray(differences)&&differences.length===0&&data?.centre_id===id;
+    const details=Array.isArray(differences)?differences.map(x=>String(x.metric??'unknown metric')).join(', '):'';
+    lines.push(name+': '+(pass?'PASS':data?.result==='DIFFERENT'?'DIFFERENT':'INCONCLUSIVE')+(details?' — '+details:''));
+   }
+   out.textContent=lines.join(' | ');
+  }catch(e){out.textContent='Validation error: '+(e?.message||String(e));}
+  finally{btn.disabled=false;}
+ });
  el('load').addEventListener('click',()=>{offset=0;load();});
  el('refresh').addEventListener('click',()=>{offset=0;load({forceSummary:true});});
  el('legacy').addEventListener('click',async()=>{el('legacy').disabled=true;try{await loadTechnicalOperations({includeLegacy:true});const m=document.getElementById('techopsGlobalMessage');if(m?.textContent)msg('Legacy refresh reported: '+m.textContent);else msg('Legacy fallback requested. See the legacy tables below.');}catch(e){msg('Legacy refresh failed: '+(e?.message||String(e)));}finally{el('legacy').disabled=false;}});
